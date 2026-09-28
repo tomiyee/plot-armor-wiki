@@ -243,12 +243,13 @@ export function childRelMaxIdxSq(parentPageId: number, cutoffIdx: number) {
 export async function fetchSerialPagesAtIdx(
   serialId: number,
   cutoffIdx: number,
-): Promise<(PageStub & { introIdx: number | null })[]> {
+): Promise<(SerialPageStub & { introIdx: number | null })[]> {
   return db
     .select({
       id: pages.id,
       name: pages.name,
       slug: pages.slug,
+      introChapterId: pages.introChapterId,
       introIdx: chapters.idx,
     })
     .from(pages)
