@@ -30,7 +30,7 @@ Whenever `src/db/schema.ts` changes: generate migration → apply → commit sch
 
 Database selection: `DB_ENV=prod|dev` (unset = prod) picks `DATABASE_URL` (prod; the only var deployments need) or `DEV_DATABASE_URL`, via `resolveDatabaseUrl()` in `src/db/url.ts`. Never read `process.env.DATABASE_URL` directly.
 
-Local dev: set `DB_ENV`, `DATABASE_URL`, `DEV_DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, and `AUTH_URL` in `.env.local`. For `/admin` tooling also set `ADMIN_TOOLS_ENABLED=true` (local only, never on Vercel) and `SITE_ADMIN_EMAILS` (comma-separated), then `.\scripts\start-db.ps1` to create/start the Postgres container.
+Local dev: set `DB_ENV`, `DATABASE_URL`, `DEV_DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, and `AUTH_URL` in `.env.local`. For `/admin` tooling also set `ADMIN_TOOLS_ENABLED=true` (local only, never on Vercel) and `SITE_ADMIN_EMAILS` (comma-separated), then `.\scripts\start-db.ps1`. To view admin UI via Playwright, set `DEV_LOGIN_ENABLED=true` (enables the "Developer Login" button on `/signin`; the preview user is admin of every serial — add `preview@plotarmor.dev` to `SITE_ADMIN_EMAILS` for `/admin`). Then run `.\scripts\start-db.ps1` to create/start the Postgres container.
 
 No test runner configured.
 
