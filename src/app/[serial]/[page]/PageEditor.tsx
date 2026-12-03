@@ -562,6 +562,11 @@ export function PageEditor(props: PageEditorProps) {
               : undefined
           }
           subPagesAdornment={subPagesAdornment}
+          isHomePage={isHomePage}
+          readingChapterName={
+            allChapters.find((c) => c.id === readingChapterId)?.displayName ??
+            allChapters[0]?.displayName
+          }
         />
       </Box>
     );

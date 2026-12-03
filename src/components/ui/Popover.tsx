@@ -59,6 +59,13 @@ type BasePopoverProps = {
   align?: "start" | "center" | "end";
   /** Additional classes merged onto the popup container. */
   className?: string;
+  /**
+   * Renders a small arrow pointing at the trigger/anchor. Inherits the popup's border and background colors.
+   * @default false
+   */
+  arrow?: boolean;
+  /** Gap in px between the popup and the trigger/anchor. */
+  sideOffset?: number;
 };
 
 export type PopoverProps = BasePopoverProps &
@@ -95,7 +102,14 @@ export type PopoverProps = BasePopoverProps &
  * />
  */
 export function Popover(props: PopoverProps) {
-  const { content, side = "bottom", align = "start", className } = props;
+  const {
+    content,
+    side = "bottom",
+    align = "start",
+    className,
+    arrow = false,
+    sideOffset,
+  } = props;
 
   const isAnchorMode = "anchor" in props;
 
@@ -127,6 +141,7 @@ export function Popover(props: PopoverProps) {
           anchor={positionerAnchor}
           side={side}
           align={align}
+          sideOffset={sideOffset ?? (arrow ? 8 : undefined)}
           className="z-50"
         >
           <PopoverPrimitive.Popup
@@ -139,6 +154,17 @@ export function Popover(props: PopoverProps) {
               className,
             )}
           >
+            {arrow && (
+              <PopoverPrimitive.Arrow
+                className={cn(
+                  "size-3 rotate-45 border-inherit bg-inherit",
+                  "data-[side=bottom]:-top-1.5 data-[side=bottom]:border-l data-[side=bottom]:border-t",
+                  "data-[side=top]:-bottom-1.5 data-[side=top]:border-r data-[side=top]:border-b",
+                  "data-[side=left]:-right-1.5 data-[side=left]:border-r data-[side=left]:border-t",
+                  "data-[side=right]:-left-1.5 data-[side=right]:border-l data-[side=right]:border-b",
+                )}
+              />
+            )}
             {content}
           </PopoverPrimitive.Popup>
         </PopoverPrimitive.Positioner>

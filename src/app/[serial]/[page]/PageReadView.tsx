@@ -78,6 +78,13 @@ type PageReadViewProps = {
   suggestionContext?: SuggestionContext;
   /** Optional element rendered next to the "Sub-pages" heading, visible only on hover. */
   subPagesAdornment?: ReactNode;
+  /** Display name of the reader's current chapter, used in the empty-content message. */
+  readingChapterName?: string;
+  /**
+   * Serial home page: top-level sub-pages render as category cards instead of a list.
+   * @default false
+   */
+  isHomePage?: boolean;
 };
 
 type SubPageListProps = {
@@ -130,6 +137,48 @@ function SubPageList(props: SubPageListProps) {
               <FileText className="size-3.5 shrink-0 text-muted-foreground" />
             )}
             {child.title}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+type CategoryCardsProps = {
+  /** Top-level pages to show as cards. Categories (pages with children) come first. */
+  childPages: PageReadViewProps["childPages"];
+  /** Serial slug used to build page hrefs. */
+  serialSlug: string;
+};
+
+/**
+ * Card grid of top-level pages, so new readers on the serial home see where to start.
+ *
+ * @example
+ * <CategoryCards childPages={childPages} serialSlug="one-piece" />
+ */
+function CategoryCards(props: CategoryCardsProps) {
+  const { childPages, serialSlug } = props;
+  const ordered = [
+    ...childPages.filter((p) => p.hasChildren),
+    ...childPages.filter((p) => !p.hasChildren),
+  ];
+  return (
+    <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      {ordered.map((child) => (
+        <li key={child.id}>
+          <Link
+            href={`/${serialSlug}/${child.slug}`}
+            className="flex items-center gap-3 rounded-lg border border-border px-4 py-3 hover:bg-muted transition-colors"
+          >
+            {child.hasChildren ? (
+              <Folder className="size-5 shrink-0 text-muted-foreground" />
+            ) : (
+              <FileText className="size-5 shrink-0 text-muted-foreground" />
+            )}
+            <Text as="span" className="font-medium truncate">
+              {child.title}
+            </Text>
           </Link>
         </li>
       ))}
@@ -205,7 +254,18 @@ export function PageReadView(props: PageReadViewProps) {
     chapterType,
     suggestionContext,
     subPagesAdornment,
+    readingChapterName,
+    isHomePage = false,
   } = props;
+
+  const chapterLabel = (chapterType ?? "chapter").toLowerCase();
+  const progressLabel = readingChapterName
+    ? `${chapterLabel} ${readingChapterName}`
+    : `your current ${chapterLabel}`;
+  const browseHint =
+    childPages.length > 0
+      ? " Move your progress forward or browse the pages below."
+      : " Move your progress forward to see more.";
 
   const [showSuggestionForm, setShowSuggestionForm] = useState(false);
   const [showSuggestionDetail, setShowSuggestionDetail] = useState(false);
@@ -414,7 +474,10 @@ export function PageReadView(props: PageReadViewProps) {
             wikiChapters={wikiChapters}
           />
         ) : (
-          <Text muted>No content for this chapter yet.</Text>
+          <Text muted>
+            Nothing has been written on this page as of {progressLabel} yet.
+            {browseHint}
+          </Text>
         )}
       </div>
 
@@ -442,14 +505,16 @@ export function PageReadView(props: PageReadViewProps) {
 
       <div className="clear-right mt-6 pt-6 border-t border-border">
         <div className="group flex items-center gap-2 mb-3">
-          <Text variant="h3">Sub-pages</Text>
+          <Text variant="h3">{isHomePage ? "Browse" : "Sub-pages"}</Text>
           {subPagesAdornment && (
             <span className="opacity-0 group-hover:opacity-100 transition-opacity duration-150">
               {subPagesAdornment}
             </span>
           )}
         </div>
-        {childPages.length > 0 ? (
+        {isHomePage && childPages.length > 0 ? (
+          <CategoryCards childPages={childPages} serialSlug={serialSlug} />
+        ) : childPages.length > 0 ? (
           <div className="border border-border rounded-lg overflow-hidden max-w-sm">
             <div className="border-b border-border">
               <Input

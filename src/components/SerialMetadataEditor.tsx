@@ -12,12 +12,37 @@ import { useEditMode } from "@/contexts/EditModeContext";
 import { Tooltip } from "@/components/ui/Tooltip";
 
 interface SerialMetadataEditorProps {
+  /** Serial title shown as the page heading. */
   title: string;
+  /** Optional cover image URL. */
   splashArtUrl: string | null;
+  /** Author names, shown as "by A, B". */
   authors: string[];
+  /** Server action that saves the edited metadata. */
   updateMetadataAction: (formData: FormData) => Promise<void>;
+  /** Number of volumes, shown in the stats line. Omit to hide the stats line. */
+  volumeCount?: number;
+  /**
+   * Number of chapters, shown in the stats line.
+   * @default 0
+   */
+  chapterCount?: number;
+  /**
+   * Display label for a volume (e.g. "Volume", "Season").
+   * @default "Volume"
+   */
+  volumeType?: string;
+  /**
+   * Display label for a chapter (e.g. "Chapter", "Episode").
+   * @default "Chapter"
+   */
+  chapterType?: string;
   /** When false, always renders in read mode regardless of the global edit toggle. */
   isAdmin?: boolean;
+}
+
+function pluralize(count: number, noun: string) {
+  return `${count.toLocaleString()} ${noun.toLowerCase()}${count === 1 ? "" : "s"}`;
 }
 
 /**
@@ -41,6 +66,10 @@ export function SerialMetadataEditor(props: SerialMetadataEditorProps) {
     authors,
     updateMetadataAction,
     isAdmin = false,
+    volumeCount,
+    chapterCount = 0,
+    volumeType = "Volume",
+    chapterType = "Chapter",
   } = props;
   const { run, isPending } = useServerAction();
   const { isEditing, registerHandlers } = useEditMode();
@@ -90,7 +119,13 @@ export function SerialMetadataEditor(props: SerialMetadataEditorProps) {
     return (
       <Box col className="gap-2">
         <Text variant="h1">{title}</Text>
-        {authors.length > 0 && <Text muted>{authors.join(", ")}</Text>}
+        {authors.length > 0 && <Text muted>by {authors.join(", ")}</Text>}
+        {volumeCount !== undefined && (
+          <Text muted className="text-sm">
+            {pluralize(volumeCount, volumeType)} ·{" "}
+            {pluralize(chapterCount, chapterType)}
+          </Text>
+        )}
         {splashArtUrl && (
           // eslint-disable-next-line @next/next/no-img-element
           <img

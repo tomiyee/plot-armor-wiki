@@ -168,12 +168,24 @@ export function ChapterSelector(props: ChapterSelectorProps) {
     ? selectedChapter.displayName
     : `Select ${chapterType}`;
 
+  // Dismiss the callout first so it does not cover the dropdown, then open the
+  // Select by clicking its custom trigger.
+  function openChapterPicker() {
+    setPopoverDismissed(true);
+    triggerRef.current?.querySelector("button")?.click();
+  }
+
   const spoilerCallout = (
     <Box className="items-start gap-2 px-3 py-2 text-sm">
-      <Text variant="label" className="flex-1 leading-snug text-amber-800">
-        We defaulted to the first {chapterType.toLowerCase()} to avoid spoilers.
-        Set your {chapterType.toLowerCase()} here.
-      </Text>
+      <Box col className="flex-1 gap-2">
+        <Text variant="label" className="leading-snug text-amber-800">
+          We defaulted to the first {chapterType.toLowerCase()} to avoid
+          spoilers. Set how far you have read with the button above.
+        </Text>
+        <Button size="sm" className="self-start" onClick={openChapterPicker}>
+          Choose {chapterType.toLowerCase()}
+        </Button>
+      </Box>
       <Tooltip content="Dismiss">
         <Button
           variant="ghost"
@@ -226,6 +238,8 @@ export function ChapterSelector(props: ChapterSelectorProps) {
             if (!open) setPopoverDismissed(true);
           }}
           modal={false}
+          initialFocus={false}
+          arrow
           side="bottom"
           align="end"
           className="w-64 border-amber-300 bg-amber-50 text-amber-800"

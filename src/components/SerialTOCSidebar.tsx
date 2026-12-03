@@ -98,7 +98,7 @@ export function SerialTOCSidebar(props: SerialTOCSidebarProps) {
             variant="label"
             className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
           >
-            Contents
+            {chapterType}s
           </Text>
           {isAdmin && (
             <Tooltip
@@ -124,6 +124,7 @@ export function SerialTOCSidebar(props: SerialTOCSidebarProps) {
           volumes={volumes}
           chaptersByVolume={chaptersByVolume}
           chapterType={chapterType}
+          readingChapterId={readingChapterId}
         />
       </div>
 

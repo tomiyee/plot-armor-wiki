@@ -204,6 +204,10 @@ export default async function SerialPage(props: SerialPageProps) {
               title={serial.title}
               splashArtUrl={serial.splashArtUrl}
               authors={authors}
+              volumeCount={volumeList.length}
+              chapterCount={chapterList.length}
+              volumeType={serial.volumeType}
+              chapterType={serial.chapterType}
               updateMetadataAction={updateMetadataForSerial}
               isAdmin={isAdmin}
             />
