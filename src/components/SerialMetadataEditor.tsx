@@ -22,11 +22,20 @@ interface SerialMetadataEditorProps {
   updateMetadataAction: (formData: FormData) => Promise<void>;
   /** Number of volumes, shown in the stats line. Omit to hide the stats line. */
   volumeCount?: number;
-  /** Number of chapters, shown in the stats line. */
+  /**
+   * Number of chapters, shown in the stats line.
+   * @default 0
+   */
   chapterCount?: number;
-  /** Display label for a volume (e.g. "Volume", "Season"). */
+  /**
+   * Display label for a volume (e.g. "Volume", "Season").
+   * @default "Volume"
+   */
   volumeType?: string;
-  /** Display label for a chapter (e.g. "Chapter", "Episode"). */
+  /**
+   * Display label for a chapter (e.g. "Chapter", "Episode").
+   * @default "Chapter"
+   */
   chapterType?: string;
   /** When false, always renders in read mode regardless of the global edit toggle. */
   isAdmin?: boolean;

@@ -80,7 +80,10 @@ type PageReadViewProps = {
   subPagesAdornment?: ReactNode;
   /** Display name of the reader's current chapter, used in the empty-content message. */
   readingChapterName?: string;
-  /** Serial home page: top-level sub-pages render as category cards instead of a list. */
+  /**
+   * Serial home page: top-level sub-pages render as category cards instead of a list.
+   * @default false
+   */
   isHomePage?: boolean;
 };
 
@@ -148,7 +151,12 @@ type CategoryCardsProps = {
   serialSlug: string;
 };
 
-/** Card grid of top-level pages, so new readers on the serial home see where to start. */
+/**
+ * Card grid of top-level pages, so new readers on the serial home see where to start.
+ *
+ * @example
+ * <CategoryCards childPages={childPages} serialSlug="one-piece" />
+ */
 function CategoryCards(props: CategoryCardsProps) {
   const { childPages, serialSlug } = props;
   const ordered = [

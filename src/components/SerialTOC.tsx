@@ -25,7 +25,10 @@ type SerialTOCProps = {
   chaptersByVolume: Partial<Record<number, ChapterRow[]>>;
   /** Display label for an individual chapter (e.g. "Chapter", "Episode"). */
   chapterType: string;
-  /** The reader's current chapter. Highlighted and scrolled into view; volumes after it start collapsed. */
+  /**
+   * The reader's current chapter. Highlighted and scrolled into view; volumes after it start collapsed.
+   * @default null
+   */
   readingChapterId?: number | null;
 };
 

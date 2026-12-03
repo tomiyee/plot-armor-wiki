@@ -59,7 +59,10 @@ type BasePopoverProps = {
   align?: "start" | "center" | "end";
   /** Additional classes merged onto the popup container. */
   className?: string;
-  /** Renders a small arrow pointing at the trigger/anchor. Inherits the popup's border and background colors. */
+  /**
+   * Renders a small arrow pointing at the trigger/anchor. Inherits the popup's border and background colors.
+   * @default false
+   */
   arrow?: boolean;
   /** Gap in px between the popup and the trigger/anchor. */
   sideOffset?: number;
