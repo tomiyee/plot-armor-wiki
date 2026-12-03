@@ -511,13 +511,15 @@ export async function fetchPageChildPagesAtIdx(
     resolveHasChildrenSet(childPageIds, cutoffIdx),
   ]);
 
-  return activeChildPages.map((r) => ({
-    id: r.id,
-    name: r.name,
-    slug: r.slug,
-    title: childTitleMap.get(r.id) ?? r.name,
-    hasChildren: hasChildrenSet.has(r.id),
-  }));
+  return activeChildPages
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      slug: r.slug,
+      title: childTitleMap.get(r.id) ?? r.name,
+      hasChildren: hasChildrenSet.has(r.id),
+    }))
+    .sort((a, b) => a.title.localeCompare(b.title));
 }
 
 /**
