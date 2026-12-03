@@ -1,4 +1,4 @@
-import { signIn } from "@/auth";
+import { isDevLoginEnabled, signIn } from "@/auth";
 import { headers } from "next/headers";
 import { Button } from "@/components/ui/Button";
 import { Text } from "@/components/ui/Text";
@@ -24,7 +24,7 @@ export default async function SignInPage({
 }: {
   searchParams: Promise<{ callbackUrl?: string }>;
 }) {
-  const isPreview = process.env.VERCEL_ENV === "preview";
+  const isPreview = isDevLoginEnabled();
 
   const [{ callbackUrl }, hdrs] = await Promise.all([searchParams, headers()]);
   const host = hdrs.get("x-forwarded-host") ?? hdrs.get("host") ?? "";

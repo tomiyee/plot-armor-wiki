@@ -22,7 +22,21 @@ export const PREVIEW_USER = {
   username: "preview-tester",
 } as const;
 
-const isPreview = process.env.VERCEL_ENV === "preview";
+/**
+ * Whether the "Developer Login" credentials provider is registered. True on
+ * Vercel Preview (Google OAuth cannot handle wildcard preview URLs), or locally
+ * when `DEV_LOGIN_ENABLED=true` so headless tools such as Playwright can sign in
+ * and view admin-only UI. Never true in a production build.
+ */
+export function isDevLoginEnabled(): boolean {
+  if (process.env.VERCEL_ENV === "preview") return true;
+  return (
+    process.env.DEV_LOGIN_ENABLED === "true" &&
+    process.env.NODE_ENV !== "production"
+  );
+}
+
+const isPreview = isDevLoginEnabled();
 
 /**
  * Auth.js v5 configuration with Google OAuth and Drizzle database sessions.
@@ -59,7 +73,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             credentials: {},
             async authorize() {
               // Double-check at runtime to prevent misuse if env is wrong.
-              if (process.env.VERCEL_ENV !== "preview") return null;
+              if (!isDevLoginEnabled()) return null;
+              // Ensure the row exists so edits/suggestions satisfy user FKs.
+              await db.insert(users).values(PREVIEW_USER).onConflictDoNothing();
               return PREVIEW_USER;
             },
           }),
