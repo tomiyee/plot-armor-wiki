@@ -90,9 +90,9 @@ type SubPageListProps = {
 };
 
 /**
- * Renders sub-pages as a compact searchable menu: sub-categories (hasChildren=true)
- * first with a folder icon, then leaf pages with a document icon. Both groups are
- * filtered by the search string before rendering.
+ * Renders sub-pages as a responsive multi-column grid: sub-categories (hasChildren=true)
+ * first with a folder icon, then leaf pages with a document icon. Each group keeps the
+ * alphabetical order from the DAL and is filtered by the search string before rendering.
  *
  * @example
  * <SubPageList childPages={childPages} serialSlug="one-piece" search="" />
@@ -117,12 +117,12 @@ function SubPageList(props: SubPageListProps) {
   }
 
   return (
-    <ul className="divide-y divide-border">
+    <ul className="grid grid-cols-1 gap-x-2 p-1 sm:grid-cols-2 lg:grid-cols-3">
       {ordered.map((child) => (
         <li key={child.id}>
           <Link
             href={`/${serialSlug}/${child.slug}`}
-            className="flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-muted transition-colors"
+            className="flex items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-muted transition-colors"
           >
             {child.hasChildren ? (
               <Folder className="size-3.5 shrink-0 text-muted-foreground" />
@@ -413,9 +413,14 @@ export function PageReadView(props: PageReadViewProps) {
             chapterType={chapterType}
             wikiChapters={wikiChapters}
           />
-        ) : (
+        ) : childPages.length === 0 ? (
           <Text muted>No content for this chapter yet.</Text>
-        )}
+        ) : suggestionContext?.isAdmin ? (
+          // Category pages are useful without an intro, so only nudge editors.
+          <Text muted className="text-sm italic">
+            Add an intro for this category.
+          </Text>
+        ) : null}
       </div>
 
       {/* Suggestion form or status feedback */}
@@ -450,8 +455,8 @@ export function PageReadView(props: PageReadViewProps) {
           )}
         </div>
         {childPages.length > 0 ? (
-          <div className="border border-border rounded-lg overflow-hidden max-w-sm">
-            <div className="border-b border-border">
+          <div className="border border-border rounded-lg overflow-hidden">
+            <div className="border-b border-border sm:max-w-sm">
               <Input
                 type="search"
                 placeholder="Search sub-pages…"
