@@ -342,45 +342,6 @@ export async function fetchSerialHomePage(
 }
 
 /**
- * Returns the active, immediate child pages of `homePageId` with no chapter
- * cutoff applied. Used exclusively by the navbar dropdown, which should show
- * all current top-level categories regardless of the reader's reading position.
- *
- * Applies `PG_INT_MAX` as the cutoff so the max-idx subquery finds the latest
- * relationship revision across all chapters, then filters to `isActive = true`.
- */
-export async function getHomePageChildren(
-  homePageId: number,
-): Promise<PageStub[]> {
-  const relMaxIdxSq = childRelMaxIdxSq(homePageId, PG_INT_MAX);
-
-  return db
-    .select({
-      id: pages.id,
-      name: pages.name,
-      slug: pages.slug,
-    })
-    .from(pageRelationships)
-    .innerJoin(pages, eq(pageRelationships.childPageId, pages.id))
-    .innerJoin(chapters, eq(pageRelationships.chapterId, chapters.id))
-    .innerJoin(
-      relMaxIdxSq,
-      and(
-        eq(pageRelationships.childPageId, relMaxIdxSq.childPageId),
-        eq(chapters.idx, relMaxIdxSq.maxIdx),
-      ),
-    )
-    .where(
-      and(
-        eq(pageRelationships.parentPageId, homePageId),
-        eq(pageRelationships.isActive, true),
-        isNull(pages.deletedAt),
-      ),
-    )
-    .orderBy(asc(pages.name));
-}
-
-/**
  * Returns all soft-deleted pages for a serial, ordered newest deletion first.
  * Only call this after confirming the caller is an admin — this function has no
  * auth check itself.
