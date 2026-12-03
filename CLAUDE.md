@@ -40,6 +40,8 @@ Google OAuth can't be completed in Playwright, and editors, suggestion forms, an
 2. Navigate to `/signin` and click **Developer Login**. This signs in as the fixed `PREVIEW_USER` ("Preview Tester", `preview@plotarmor.dev`), upserting it into `users` so saves don't hit FK errors.
 3. The preview user is an admin of every serial, so page edit mode and suggestion forms are available. For `/admin`, also set `ADMIN_TOOLS_ENABLED=true` and include `preview@plotarmor.dev` in `SITE_ADMIN_EMAILS`.
 
+4. Admin-only controls (e.g. the **Edit page** button, bottom-right) render only after hydration: `EditModeAdminSetter` flips `isAdmin` in a `useEffect`, so a snapshot taken right after navigation may not include them. Don't conclude they're missing. Click by locator (`[aria-label="Edit page"]`), which auto-waits, or `browser_wait_for` the text first.
+
 Never type real Google credentials into Playwright; use Developer Login instead.
 
 No test runner configured.
