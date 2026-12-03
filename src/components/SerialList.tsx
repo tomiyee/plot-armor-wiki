@@ -14,11 +14,21 @@ type Serial = {
   splashArtUrl: string | null;
 };
 
-type Props = {
+type SerialListProps = {
+  /** All serials to show; filtered client-side by the search box. */
   serials: Serial[];
 };
 
-export default function SerialList({ serials }: Props) {
+/**
+ * Searchable card grid of serial wikis, with splash art when available.
+ * Pressing Enter on a search with no matches opens `/new` with the title
+ * prefilled.
+ *
+ * @example
+ * <SerialList serials={await fetchAllSerials()} />
+ */
+export default function SerialList(props: SerialListProps) {
+  const { serials } = props;
   const [query, setQuery] = useState("");
   const router = useRouter();
 

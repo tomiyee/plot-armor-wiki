@@ -54,6 +54,14 @@ const STEPS: { icon: LucideIcon; title: string; body: string }[] = [
   },
 ];
 
+/**
+ * Landing page: hero, feature overview, how-it-works steps, the searchable
+ * wiki grid, and a create-a-wiki call to action.
+ *
+ * @example
+ * // Rendered by Next.js at `/`
+ * <Home />
+ */
 export default async function Home() {
   const allSerials = await fetchAllSerials();
 
@@ -241,7 +249,13 @@ export default async function Home() {
   );
 }
 
-/** Static illustration of a wiki page filtered by a chapter cutoff. */
+/**
+ * Static illustration of a wiki page filtered by a chapter cutoff. Purely
+ * decorative, so it is hidden from assistive tech.
+ *
+ * @example
+ * <HeroPreview />
+ */
 function HeroPreview() {
   return (
     <div aria-hidden className="relative mx-auto w-full max-w-md">
