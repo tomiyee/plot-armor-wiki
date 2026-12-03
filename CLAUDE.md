@@ -30,7 +30,17 @@ Whenever `src/db/schema.ts` changes: generate migration → apply → commit sch
 
 Database selection: `DB_ENV=prod|dev` (unset = prod) picks `DATABASE_URL` (prod; the only var deployments need) or `DEV_DATABASE_URL`, via `resolveDatabaseUrl()` in `src/db/url.ts`. Never read `process.env.DATABASE_URL` directly.
 
-Local dev: set `DB_ENV`, `DATABASE_URL`, `DEV_DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, and `AUTH_URL` in `.env.local`. For `/admin` tooling also set `ADMIN_TOOLS_ENABLED=true` (local only, never on Vercel) and `SITE_ADMIN_EMAILS` (comma-separated), then `.\scripts\start-db.ps1`. To view admin UI via Playwright, set `DEV_LOGIN_ENABLED=true` (enables the "Developer Login" button on `/signin`; the preview user is admin of every serial — add `preview@plotarmor.dev` to `SITE_ADMIN_EMAILS` for `/admin`). Then run `.\scripts\start-db.ps1` to create/start the Postgres container.
+Local dev: set `DB_ENV`, `DATABASE_URL`, `DEV_DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, and `AUTH_URL` in `.env.local`. For `/admin` tooling also set `ADMIN_TOOLS_ENABLED=true` (local only, never on Vercel) and `SITE_ADMIN_EMAILS` (comma-separated), then `.\scripts\start-db.ps1` to create/start the Postgres container.
+
+### Viewing signed-in / admin UI with Playwright
+
+Google OAuth can't be completed in Playwright, and editors, suggestion forms, and admin controls only render for signed-in users. Before driving these views with Playwright:
+
+1. Ensure `.env.local` has `DEV_LOGIN_ENABLED=true` (only honored when `NODE_ENV=development`; never active in production builds). Restart `npm run dev` after changing it.
+2. Navigate to `/signin` and click **Developer Login**. This signs in as the fixed `PREVIEW_USER` ("Preview Tester", `preview@plotarmor.dev`), upserting it into `users` so saves don't hit FK errors.
+3. The preview user is an admin of every serial, so page edit mode and suggestion forms are available. For `/admin`, also set `ADMIN_TOOLS_ENABLED=true` and include `preview@plotarmor.dev` in `SITE_ADMIN_EMAILS`.
+
+Never type real Google credentials into Playwright; use Developer Login instead.
 
 No test runner configured.
 
