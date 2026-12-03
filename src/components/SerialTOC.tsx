@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Accordion,
@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import { usePersistedStore } from "@/hooks/usePersistedStore";
 import { ChapterRow, Volume } from "@/types";
+import { cn } from "@/lib/utils";
 
 type SerialTOCProps = {
   /** The serial's database ID, used as the localStorage key namespace. */
@@ -24,6 +25,8 @@ type SerialTOCProps = {
   chaptersByVolume: Partial<Record<number, ChapterRow[]>>;
   /** Display label for an individual chapter (e.g. "Chapter", "Episode"). */
   chapterType: string;
+  /** The reader's current chapter. Highlighted and scrolled into view; volumes after it start collapsed. */
+  readingChapterId?: number | null;
 };
 
 /**
@@ -42,14 +45,40 @@ type SerialTOCProps = {
  * />
  */
 export function SerialTOC(props: SerialTOCProps) {
-  const { serialId, serialSlug, volumes, chaptersByVolume, chapterType } =
-    props;
+  const {
+    serialId,
+    serialSlug,
+    volumes,
+    chaptersByVolume,
+    chapterType,
+    readingChapterId = null,
+  } = props;
 
   const [volCollapsed, setVolCollapsed] = usePersistedStore<
     Record<number, boolean>
   >(`plotarmor:toc-collapsed:${serialId}`, {});
 
   const [query, setQuery] = useState("");
+  const currentChapterRef = useRef<HTMLAnchorElement>(null);
+
+  // Keep the current chapter visible inside the scrollable sidebar on load.
+  // Scrolls only the nearest scrollable ancestor (not the whole page), since
+  // `scrollIntoView` would also move the main content area.
+  useEffect(() => {
+    const el = currentChapterRef.current;
+    if (!el) return;
+    let scroller = el.parentElement;
+    while (
+      scroller &&
+      !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)
+    ) {
+      scroller = scroller.parentElement;
+    }
+    if (!scroller) return;
+    const offset =
+      el.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    scroller.scrollTop += offset - scroller.clientHeight / 2;
+  }, [readingChapterId]);
   const normalizedQuery = query.trim().toLowerCase();
 
   const visibleVolumes = volumes.filter(
@@ -64,6 +93,18 @@ export function SerialTOC(props: SerialTOCProps) {
     );
   }
 
+  // Volumes after the reader's current one are collapsed unless the reader
+  // opened them before. With no progress, only the first volume is open.
+  const readingVolumeIndex = Math.max(
+    0,
+    visibleVolumes.findIndex((v) =>
+      (chaptersByVolume[v.id] ?? []).some((c) => c.id === readingChapterId),
+    ),
+  );
+  function isCollapsed(volumeId: number, index: number) {
+    return volCollapsed[volumeId] ?? index > readingVolumeIndex;
+  }
+
   // When a search is active, only show volumes that have at least one match
   // and auto-expand them all. Otherwise respect the persisted collapse state.
   const filteredVolumes = normalizedQuery
@@ -76,13 +117,13 @@ export function SerialTOC(props: SerialTOCProps) {
 
   const openIds = normalizedQuery
     ? filteredVolumes.map((v) => v.id)
-    : filteredVolumes.filter((v) => !volCollapsed[v.id]).map((v) => v.id);
+    : visibleVolumes.filter((v, i) => !isCollapsed(v.id, i)).map((v) => v.id);
 
   function handleValueChange(newValues: number[]) {
     setVolCollapsed(() => {
       const next: Record<number, boolean> = {};
       visibleVolumes.forEach((v) => {
-        if (!newValues.includes(v.id)) next[v.id] = true;
+        next[v.id] = !newValues.includes(v.id);
       });
       return next;
     });
@@ -126,16 +167,24 @@ export function SerialTOC(props: SerialTOCProps) {
               </AccordionTrigger>
               <AccordionContent className="[&_a]:no-underline [&_a]:hover:text-foreground pb-0">
                 <ul className="space-y-0.5 mb-2">
-                  {getChapters(volume.id).map((chapter) => (
-                    <li key={chapter.id}>
-                      <Link
-                        href={`/${serialSlug}/chapter/${chapter.idx}`}
-                        className="block rounded px-2 py-1 text-sm text-foreground/80 hover:bg-muted hover:text-foreground transition-colors"
-                      >
-                        {chapter.displayName}
-                      </Link>
-                    </li>
-                  ))}
+                  {getChapters(volume.id).map((chapter) => {
+                    const isCurrent = chapter.id === readingChapterId;
+                    return (
+                      <li key={chapter.id}>
+                        <Link
+                          ref={isCurrent ? currentChapterRef : undefined}
+                          href={`/${serialSlug}/chapter/${chapter.idx}`}
+                          aria-current={isCurrent ? "location" : undefined}
+                          className={cn(
+                            "block rounded px-2 py-1 text-sm text-foreground/80 hover:bg-muted hover:text-foreground transition-colors",
+                            isCurrent && "bg-muted font-medium text-foreground",
+                          )}
+                        >
+                          {chapter.displayName}
+                        </Link>
+                      </li>
+                    );
+                  })}
                 </ul>
               </AccordionContent>
             </AccordionItem>

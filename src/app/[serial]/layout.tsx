@@ -1,6 +1,10 @@
 import { notFound } from "next/navigation";
 import { getSerialBySlug } from "@/data/serials/queries";
-import { getSerialVolumesAndChapters, getUserProgress } from "@/data/chapters/queries";
+import {
+  getChapterCutoff,
+  getSerialVolumesAndChapters,
+  getUserProgress,
+} from "@/data/chapters/queries";
 import { isSerialAdmin } from "@/lib/auth-guard";
 import { fetchSerialHomePage, getHomePageChildren } from "@/data/pages/queries";
 import { ChapterSelector } from "@/components/ChapterSelector";
@@ -56,6 +60,9 @@ export default async function SerialLayout(props: SerialLayoutProps) {
     userId ? getUserProgress(userId, serial.id) : null,
     fetchSerialHomePage(serial.id),
   ]);
+  // DB progress wins; otherwise fall back to the cookie mirrored by ChapterSelector.
+  const readingChapterId =
+    dbChapterId ?? (await getChapterCutoff(serial.id)).readingChapterId;
   const navPages = homePage ? await getHomePageChildren(homePage.id) : [];
 
   const serialNavData: NavbarSerialData = {
@@ -73,6 +80,7 @@ export default async function SerialLayout(props: SerialLayoutProps) {
       volumes={volumeList}
       chaptersByVolume={chaptersByVolume}
       chapterType={serial.chapterType}
+      readingChapterId={readingChapterId}
     />
   );
 
