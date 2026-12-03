@@ -291,7 +291,12 @@ export async function fetchActiveParentPagesAtIdx(
     .as("parent_rel_max_idx_sq");
 
   return db
-    .select({ id: pages.id, name: pages.name, slug: pages.slug })
+    .select({
+      id: pages.id,
+      name: pages.name,
+      slug: pages.slug,
+      isHomePage: pages.isHomePage,
+    })
     .from(pageRelationships)
     .innerJoin(pages, eq(pageRelationships.parentPageId, pages.id))
     .innerJoin(chapters, eq(pageRelationships.chapterId, chapters.id))
