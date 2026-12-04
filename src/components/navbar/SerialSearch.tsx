@@ -26,6 +26,16 @@ type SerialSearchProps = {
   serialSlug: string;
   /** When true, shows a "+ Page {query}" option so admins can jump directly to the new-page form. */
   isAdmin: boolean;
+  /**
+   * `"icon"` is the compact navbar trigger; `"button"` is a labelled outline button for in-page use.
+   * @default "icon"
+   */
+  variant?: "icon" | "button";
+  /**
+   * Registers the global Cmd/Ctrl+K shortcut. Disable on secondary instances so one keypress doesn't open two dialogs.
+   * @default true
+   */
+  enableShortcut?: boolean;
 };
 
 /**
@@ -40,9 +50,12 @@ type SerialSearchProps = {
  *
  * @example
  * <SerialSearch serialSlug="my-serial" isAdmin={false} />
+ *
+ * // Secondary in-page trigger (navbar instance keeps the shortcut)
+ * <SerialSearch serialSlug="my-serial" isAdmin={false} variant="button" enableShortcut={false} />
  */
 export function SerialSearch(props: SerialSearchProps) {
-  const { serialSlug, isAdmin } = props;
+  const { serialSlug, isAdmin, variant = "icon", enableShortcut = true } = props;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PageSearchResult[]>([]);
@@ -100,6 +113,7 @@ export function SerialSearch(props: SerialSearchProps) {
 
   // Keyboard shortcut: Cmd+K / Ctrl+K
   useEffect(() => {
+    if (!enableShortcut) return;
     function handleKey(e: KeyboardEvent) {
       if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
@@ -108,7 +122,7 @@ export function SerialSearch(props: SerialSearchProps) {
     }
     document.addEventListener("keydown", handleKey);
     return () => document.removeEventListener("keydown", handleKey);
-  }, []);
+  }, [enableShortcut]);
 
   const handleSelect = useCallback(
     (slug: string) => {
@@ -130,16 +144,23 @@ export function SerialSearch(props: SerialSearchProps) {
 
   return (
     <>
-      <Tooltip content="Search pages (Ctrl+K)" side="bottom">
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Search pages (Ctrl+K)"
-          onClick={() => setOpen(true)}
-        >
+      {variant === "button" ? (
+        <Button variant="outline" onClick={() => setOpen(true)}>
           <SearchIcon className="size-4" />
+          Search this wiki
         </Button>
-      </Tooltip>
+      ) : (
+        <Tooltip content="Search pages (Ctrl+K)" side="bottom">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Search pages (Ctrl+K)"
+            onClick={() => setOpen(true)}
+          >
+            <SearchIcon className="size-4" />
+          </Button>
+        </Tooltip>
+      )}
       <Dialog
         isOpen={open}
         onClose={() => { setOpen(false); setQuery(""); }}
