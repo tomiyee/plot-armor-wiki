@@ -209,6 +209,13 @@
   }
 }
 
+/* Let the editor toolbar wrap onto extra rows instead of clipping/scrolling
+   its last items when the editor is narrower than the full toolbar. */
+.mdx-editor-wiki .mdxeditor-toolbar {
+  flex-wrap: wrap;
+  overflow-x: visible;
+}
+
 /* MDX editor WYSIWYG content styles — mirrors MarkdownRenderer element styles exactly */
 .mdx-editor-wiki .mdxeditor-root-contenteditable {
   min-height: var(--editor-min-height, 300px);
