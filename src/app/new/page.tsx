@@ -12,6 +12,9 @@ type NewSerialPageProps = {
 /**
  * Create-a-wiki route. `createSerial` requires a session, so signed-out
  * visitors get a sign-in prompt up front rather than a form that fails on submit.
+ *
+ * @example
+ * // Rendered by Next.js for /new and /new?title=One%20Piece
  */
 export default async function NewSerialPage(props: NewSerialPageProps) {
   const { searchParams } = props;

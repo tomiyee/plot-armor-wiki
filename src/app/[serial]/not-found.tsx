@@ -17,6 +17,9 @@ import { BackButton } from "@/app/BackButton";
  * A Client Component because `not-found.tsx` receives no route params;
  * `useParams` supplies the serial slug. An unknown serial slug is rejected by
  * the layout itself and falls through to the root `not-found.tsx`.
+ *
+ * @example
+ * // Rendered automatically when notFound() is called under /{serial}/…
  */
 export default function SerialNotFound() {
   const { serial: serialSlug } = useParams<{ serial: string }>();

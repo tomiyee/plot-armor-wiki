@@ -18,7 +18,13 @@ interface NewPagePageProps {
   searchParams: Promise<{ parentPageId?: string; name?: string }>;
 }
 
-/** Server Component for the new-page creation form. */
+/**
+ * Server Component for the new-page creation form. Visitors who can't create
+ * pages get an `AccessNotice` (sign in / admins only) instead of a 404.
+ *
+ * @example
+ * // Rendered by Next.js for /{serial}/new?parentPageId=12&name=Erin
+ */
 export default async function NewPagePage(props: NewPagePageProps) {
   const { params, searchParams } = props;
   const { serial: serialSlug } = await params;

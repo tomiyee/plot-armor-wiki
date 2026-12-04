@@ -26,9 +26,15 @@ type SerialSearchProps = {
   serialSlug: string;
   /** When true, shows a "+ Page {query}" option so admins can jump directly to the new-page form. */
   isAdmin: boolean;
-  /** `"icon"` (default) is the compact navbar trigger; `"button"` is a labelled outline button for in-page use. */
+  /**
+   * `"icon"` is the compact navbar trigger; `"button"` is a labelled outline button for in-page use.
+   * @default "icon"
+   */
   variant?: "icon" | "button";
-  /** Registers the global Cmd/Ctrl+K shortcut. Disable on secondary instances so one keypress doesn't open two dialogs. Defaults to `true`. */
+  /**
+   * Registers the global Cmd/Ctrl+K shortcut. Disable on secondary instances so one keypress doesn't open two dialogs.
+   * @default true
+   */
   enableShortcut?: boolean;
 };
 
