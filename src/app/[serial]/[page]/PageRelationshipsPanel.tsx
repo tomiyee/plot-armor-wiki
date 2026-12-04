@@ -88,8 +88,7 @@ export function PageRelationshipsPanel(props: PageRelationshipsPanelProps) {
       <Text variant="h4">Relationships</Text>
       {chapterLabel && (
         <Text muted className="text-sm">
-          Parent changes apply from {chapterLabel} (the &quot;Writing as
-          of&quot; chapter) when you click Save.
+          {`Parent changes apply from ${chapterLabel} (the "Content version as of" chapter) when you click Save.`}
         </Text>
       )}
 
