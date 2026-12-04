@@ -7,8 +7,6 @@ import { Box } from "@/components/ui/Box";
 import { Select } from "@/components/ui/Select";
 import { Button } from "@/components/ui/Button";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { useServerAction } from "@/hooks/useServerAction";
-import { addPageRelationship, removePageRelationship } from "./actions";
 
 export interface ParentPageEntry {
   id: number;
@@ -20,40 +18,53 @@ export interface ParentPageEntry {
 interface PageRelationshipsPanelProps {
   /** The DB id of the current (child) page. */
   pageId: number;
-  /** Active parent pages at the reader's chapter cutoff. */
+  /** Draft parent pages (active parents at the selected chapter plus staged changes). */
   parentPages: ParentPageEntry[];
+  /** Parent ids that are staged adds (not yet saved). */
+  unsavedParentIds: Set<number>;
   /** All pages in the serial (used for the "Add parent" dropdown). Excludes the current page. */
   allSerialPages: { id: number; title: string }[];
-  /** The chapter to stamp new/removed relationship rows with. */
-  chapterId: number | null;
+  /** Display name of the "Writing as of" chapter new/removed relationships are stamped with. */
+  chapterLabel: string | null;
+  /** Stages a new parent; applied on page Save. */
+  onAdd: (parentPageId: number) => void;
+  /** Stages removal of a parent; applied on page Save. */
+  onRemove: (parentPageId: number) => void;
+  /** Whether the parent editor is pending a transition (disables inputs). */
+  isPending: boolean;
 }
 
 /**
- * Edit-mode panel for managing a page's parent relationships in the DAG.
- * Lists current active parents with a Remove button per entry. Provides an
- * "Add parent" dropdown to link a new parent at the currently-selected chapter.
- *
- * Cycle detection and orphan-guard are enforced server-side; errors are shown
- * inline.
+ * Edit-mode panel for staging a page's parent relationships in the DAG.
+ * Controlled: adds/removes are drafts owned by `PageEditor`, stamped with the
+ * "Writing as of" chapter, and written on page Save so Discard reverts them.
+ * Cycle detection and orphan-guard run server-side at save time.
  *
  * @example
  * <PageRelationshipsPanel
  *   pageId={42}
  *   parentPages={[{ id: 1, name: 'Characters', slug: 'characters', title: 'Characters' }]}
+ *   unsavedParentIds={new Set()}
  *   allSerialPages={[{ id: 1, title: 'Characters' }, { id: 3, title: 'Straw Hats' }]}
- *   chapterId={7}
+ *   chapterLabel="3.00 E"
+ *   onAdd={stageParentAdd}
+ *   onRemove={stageParentRemove}
+ *   isPending={false}
  * />
  */
-export function PageRelationshipsPanel({
-  pageId,
-  parentPages,
-  allSerialPages,
-  chapterId,
-}: PageRelationshipsPanelProps) {
-  const { run, isPending } = useServerAction();
-  const [removeError, setRemoveError] = useState<string | null>(null);
-  const [addError, setAddError] = useState<string | null>(null);
+export function PageRelationshipsPanel(props: PageRelationshipsPanelProps) {
+  const {
+    pageId,
+    parentPages,
+    unsavedParentIds,
+    allSerialPages,
+    chapterLabel,
+    onAdd,
+    onRemove,
+    isPending,
+  } = props;
   const [selectedParentId, setSelectedParentId] = useState<number | null>(null);
+  const disabled = isPending || !chapterLabel;
 
   // Pages already a parent, plus self, are excluded from the "add" dropdown.
   const currentParentIds = new Set(parentPages.map((p) => p.id));
@@ -61,35 +72,10 @@ export function PageRelationshipsPanel({
     (p) => p.id !== pageId && !currentParentIds.has(p.id),
   );
 
-  async function handleAddParent() {
-    if (!selectedParentId || !chapterId) return;
-    setAddError(null);
-    const result = await addPageRelationship(
-      pageId,
-      selectedParentId,
-      chapterId,
-    );
-    if (result?.error) {
-      setAddError(result.error);
-    } else {
-      setSelectedParentId(null);
-      run(async (_fd) => {}, new FormData()); // trigger router.refresh()
-    }
-  }
-
-  async function handleRemoveParent(parentPageId: number) {
-    if (!chapterId) return;
-    setRemoveError(null);
-    const result = await removePageRelationship(
-      pageId,
-      parentPageId,
-      chapterId,
-    );
-    if (result?.error) {
-      setRemoveError(result.error);
-    } else {
-      run(async (_fd) => {}, new FormData()); // trigger router.refresh()
-    }
+  function handleAddParent() {
+    if (!selectedParentId) return;
+    onAdd(selectedParentId);
+    setSelectedParentId(null);
   }
 
   const addSelectOptions = addablePages.map((p) => ({
@@ -100,8 +86,13 @@ export function PageRelationshipsPanel({
   return (
     <Box col className="gap-3 rounded-lg border border-border bg-card p-4">
       <Text variant="h4">Relationships</Text>
+      {chapterLabel && (
+        <Text muted className="text-sm">
+          Parent changes apply from {chapterLabel} (the &quot;Writing as
+          of&quot; chapter) when you click Save.
+        </Text>
+      )}
 
-      {/* Current parents list */}
       {parentPages.length > 0 ? (
         <ul className="flex flex-col gap-1">
           {parentPages.map((parent) => (
@@ -112,14 +103,19 @@ export function PageRelationshipsPanel({
               <Text as="span" variant="label" className="flex-1">
                 {parent.title}
               </Text>
+              {unsavedParentIds.has(parent.id) && (
+                <Text as="span" muted className="text-xs">
+                  from {chapterLabel} · unsaved
+                </Text>
+              )}
               <Tooltip content={`Remove parent "${parent.title}"`}>
                 <Button
                   type="button"
                   variant="destructive"
                   size="icon-xs"
                   aria-label={`Remove parent ${parent.title}`}
-                  disabled={isPending || !chapterId}
-                  onClick={() => handleRemoveParent(parent.id)}
+                  disabled={disabled}
+                  onClick={() => onRemove(parent.id)}
                 >
                   <Trash2Icon className="h-2.5 w-2.5" />
                 </Button>
@@ -133,13 +129,6 @@ export function PageRelationshipsPanel({
         </Text>
       )}
 
-      {removeError && (
-        <Text variant="body" className="text-red-600 text-sm">
-          {removeError}
-        </Text>
-      )}
-
-      {/* Add parent */}
       {addablePages.length > 0 && (
         <Box className="items-center gap-2 flex-wrap">
           <Select<number>
@@ -148,12 +137,12 @@ export function PageRelationshipsPanel({
             onChange={setSelectedParentId}
             placeholder="Add a parent page…"
             className="flex-1 min-w-40"
-            disabled={isPending || !chapterId}
+            disabled={disabled}
           />
           <Button
             type="button"
             size="sm"
-            disabled={!selectedParentId || isPending || !chapterId}
+            disabled={!selectedParentId || disabled}
             onClick={handleAddParent}
           >
             Add
@@ -161,13 +150,7 @@ export function PageRelationshipsPanel({
         </Box>
       )}
 
-      {addError && (
-        <Text variant="body" className="text-red-600 text-sm">
-          {addError}
-        </Text>
-      )}
-
-      {!chapterId && (
+      {!chapterLabel && (
         <Text muted className="text-sm">
           Select a chapter above to manage relationships.
         </Text>

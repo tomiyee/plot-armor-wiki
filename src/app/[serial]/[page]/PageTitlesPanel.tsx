@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useServerAction } from "@/hooks/useServerAction";
 import { Text } from "@/components/ui/Text";
 import { Box } from "@/components/ui/Box";
 import { Input } from "@/components/ui/Input";
@@ -9,16 +8,17 @@ import { Label } from "@/components/ui/Label";
 import { Select } from "@/components/ui/Select";
 import { Button } from "@/components/ui/Button";
 import { InfoIcon } from "@/components/ui/InfoIcon";
-import { addPageTitle, deletePageTitle } from "./actions";
 import type { PageTitleEntry, ChapterGroupOption } from "./types";
 
 interface PageTitlesPanelProps {
-  /** The serial's URL slug, forwarded to server actions. */
-  serialSlug: string;
-  /** The page's URL slug, forwarded to server actions. */
-  pageSlug: string;
-  /** Existing chapter-versioned title revisions to display. */
+  /** Draft title revisions to display (saved entries plus staged changes). */
   pageTitleEntries: PageTitleEntry[];
+  /** Chapter ids whose entry is a staged (unsaved) add or change. */
+  unsavedChapterIds: Set<number>;
+  /** Stages a title revision at a chapter; applied on page Save. */
+  onAdd: (chapterId: number, title: string) => void;
+  /** Stages removal of the title revision at a chapter; applied on page Save. */
+  onDelete: (chapterId: number) => void;
   /** Options for the chapter select when adding a new title revision. */
   chapterSelectOptions: ChapterGroupOption[];
   /** Whether the parent editor is pending a transition (disables inputs). */
@@ -26,58 +26,46 @@ interface PageTitlesPanelProps {
 }
 
 /**
- * Edit-mode panel for managing chapter-versioned page title revisions.
- * Maintains its own add/delete state independently from the parent editor.
+ * Edit-mode panel for staging chapter-versioned page title revisions.
+ * Controlled: changes are drafts owned by `PageEditor` and are only written
+ * on page Save, so Discard reverts them.
  *
  * @example
  * <PageTitlesPanel
- *   serialSlug="one-piece"
- *   pageSlug="luffy"
  *   pageTitleEntries={[{ chapterId: 1, chapterLabel: "Chapter 1", title: "Luffy" }]}
+ *   unsavedChapterIds={new Set()}
+ *   onAdd={stageTitleAdd}
+ *   onDelete={stageTitleDelete}
  *   chapterSelectOptions={[]}
  *   isPending={false}
  * />
  */
 export function PageTitlesPanel(props: PageTitlesPanelProps) {
   const {
-    serialSlug,
-    pageSlug,
     pageTitleEntries,
+    unsavedChapterIds,
+    onAdd,
+    onDelete,
     chapterSelectOptions,
-    isPending: externalIsPending,
+    isPending: disabled,
   } = props;
-  const { runAsync, isPending } = useServerAction();
   const [newTitleChapterId, setNewTitleChapterId] = useState<
     number | undefined
   >();
   const [newTitleText, setNewTitleText] = useState<string>("");
 
-  const disabled = isPending || externalIsPending;
-
   function handleAddTitle() {
     if (newTitleChapterId == null || !newTitleText.trim()) return;
-    runAsync(
-      () => addPageTitle(serialSlug, pageSlug, newTitleChapterId, newTitleText.trim()),
-      () => {
-        setNewTitleText("");
-        setNewTitleChapterId(undefined);
-      },
-    );
-  }
-
-  function handleDeleteTitle(chapterId: number) {
-    runAsync(
-      () => deletePageTitle(serialSlug, pageSlug, chapterId),
-      undefined,
-      (err) => alert(err),
-    );
+    onAdd(newTitleChapterId, newTitleText.trim());
+    setNewTitleText("");
+    setNewTitleChapterId(undefined);
   }
 
   return (
     <Box col className="gap-3 rounded-lg border border-border bg-muted/40 p-4">
       <Box className="items-center gap-2">
         <Text variant="h3">Titles</Text>
-        <InfoIcon contents="A page's display name can change over the story. Each revision is shown to readers whose chapter cutoff is at or after the listed chapter." />
+        <InfoIcon contents="A page's display name can change over the story. Each revision is shown to readers whose chapter cutoff is at or after the listed chapter. Changes apply when you click Save." />
       </Box>
 
       {pageTitleEntries.length > 0 ? (
@@ -92,7 +80,8 @@ export function PageTitlesPanel(props: PageTitlesPanelProps) {
                   variant="label"
                   className="text-xs text-muted-foreground uppercase tracking-wide"
                 >
-                  {entry.chapterLabel}
+                  From {entry.chapterLabel}
+                  {unsavedChapterIds.has(entry.chapterId) && " · unsaved"}
                 </Text>
                 <Text variant="body" as="span" className="font-medium truncate">
                   {entry.title}
@@ -101,7 +90,7 @@ export function PageTitlesPanel(props: PageTitlesPanelProps) {
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => handleDeleteTitle(entry.chapterId)}
+                onClick={() => onDelete(entry.chapterId)}
                 disabled={disabled || pageTitleEntries.length <= 1}
                 className="shrink-0 text-red-500 hover:text-red-700 hover:bg-red-50"
               >
@@ -120,7 +109,7 @@ export function PageTitlesPanel(props: PageTitlesPanelProps) {
         <Box className="items-end gap-2 flex-wrap">
           <Box col className="gap-1 flex-1 min-w-40">
             <Label htmlFor="new-title-chapter" className="text-xs">
-              Chapter
+              Title used from chapter
             </Label>
             <Select<number>
               id="new-title-chapter"
