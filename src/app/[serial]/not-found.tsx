@@ -6,6 +6,7 @@ import { PageContainer } from "@/components/ui/PageContainer";
 import { Text } from "@/components/ui/Text";
 import { Box } from "@/components/ui/Box";
 import { buttonVariants } from "@/components/ui/Button";
+import { cn } from "@/lib/utils";
 import { SerialSearch } from "@/components/navbar/SerialSearch";
 import { BackButton } from "@/app/BackButton";
 
@@ -40,7 +41,7 @@ export default function SerialNotFound() {
         />
         <Link
           href={`/${serialSlug}`}
-          className={buttonVariants({ variant: "outline" })}
+          className={cn(buttonVariants({ variant: "outline" }))}
         >
           Go to wiki home
         </Link>

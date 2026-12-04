@@ -4,6 +4,7 @@ import { Text } from "@/components/ui/Text";
 import { Box } from "@/components/ui/Box";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { buttonVariants } from "@/components/ui/Button";
+import { cn } from "@/lib/utils";
 import { AccessNotice } from "@/components/AccessNotice";
 import { isAuthenticated, isSerialAdmin } from "@/lib/auth-guard";
 import { NewPageForm } from "./NewPageForm";
@@ -61,13 +62,13 @@ export default async function NewPagePage(props: NewPagePageProps) {
           <>
             <Link
               href={`/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`}
-              className={buttonVariants()}
+              className={cn(buttonVariants())}
             >
               Sign in
             </Link>
             <Link
               href={`/${serialSlug}`}
-              className={buttonVariants({ variant: "outline" })}
+              className={cn(buttonVariants({ variant: "outline" }))}
             >
               Back to wiki
             </Link>
@@ -85,7 +86,7 @@ export default async function NewPagePage(props: NewPagePageProps) {
         actions={
           <Link
             href={`/${serialSlug}`}
-            className={buttonVariants({ variant: "outline" })}
+            className={cn(buttonVariants({ variant: "outline" }))}
           >
             Back to wiki
           </Link>

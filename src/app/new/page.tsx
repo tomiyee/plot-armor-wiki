@@ -2,6 +2,7 @@ import Link from "next/link";
 import NewSerialForm from "./NewSerialForm";
 import { AccessNotice } from "@/components/AccessNotice";
 import { buttonVariants } from "@/components/ui/Button";
+import { cn } from "@/lib/utils";
 import { isAuthenticated } from "@/lib/auth-guard";
 
 type NewSerialPageProps = {
@@ -34,11 +35,11 @@ export default async function NewSerialPage(props: NewSerialPageProps) {
             <>
               <Link
                 href={`/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`}
-                className={buttonVariants()}
+                className={cn(buttonVariants())}
               >
                 Sign in
               </Link>
-              <Link href="/" className={buttonVariants({ variant: "outline" })}>
+              <Link href="/" className={cn(buttonVariants({ variant: "outline" }))}>
                 Browse wikis
               </Link>
             </>
