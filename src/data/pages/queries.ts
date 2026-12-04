@@ -291,7 +291,12 @@ export async function fetchActiveParentPagesAtIdx(
     .as("parent_rel_max_idx_sq");
 
   return db
-    .select({ id: pages.id, name: pages.name, slug: pages.slug })
+    .select({
+      id: pages.id,
+      name: pages.name,
+      slug: pages.slug,
+      isHomePage: pages.isHomePage,
+    })
     .from(pageRelationships)
     .innerJoin(pages, eq(pageRelationships.parentPageId, pages.id))
     .innerJoin(chapters, eq(pageRelationships.chapterId, chapters.id))
@@ -467,13 +472,15 @@ export async function fetchPageChildPagesAtIdx(
     resolveHasChildrenSet(childPageIds, cutoffIdx),
   ]);
 
-  return activeChildPages.map((r) => ({
-    id: r.id,
-    name: r.name,
-    slug: r.slug,
-    title: childTitleMap.get(r.id) ?? r.name,
-    hasChildren: hasChildrenSet.has(r.id),
-  }));
+  return activeChildPages
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      slug: r.slug,
+      title: childTitleMap.get(r.id) ?? r.name,
+      hasChildren: hasChildrenSet.has(r.id),
+    }))
+    .sort((a, b) => a.title.localeCompare(b.title));
 }
 
 /**

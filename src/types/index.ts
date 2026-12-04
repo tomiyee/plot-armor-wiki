@@ -79,8 +79,13 @@ export type SerialPageStub = Pick<WikiPageRow, "id" | "name" | "slug" | "introCh
 /** Minimal page stub — enough to build option lists and wiki-link autocomplete entries. */
 export type PageStub = Pick<WikiPageRow, "id" | "name" | "slug">;
 
-/** A parent page stub with routing information, used to render breadcrumb links. */
-export type ParentPageStub = Pick<WikiPageRow, "id" | "name" | "slug">;
+/**
+ * A parent page stub with routing information, used to render breadcrumb links.
+ * `isHomePage` lets the breadcrumb skip the serial home, which the first crumb already covers.
+ */
+export type ParentPageStub = Pick<WikiPageRow, "id" | "name" | "slug"> & {
+  isHomePage: boolean;
+};
 
 /** Full wiki page row including soft-delete and idempotency fields. */
 export type WikiPageRow = {
