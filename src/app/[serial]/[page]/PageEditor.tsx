@@ -17,6 +17,10 @@ import {
   getParentPagesAtChapter,
   getAllSerialPagesAtChapter,
   updatePageIntroChapter,
+  addPageTitle,
+  deletePageTitle,
+  addPageRelationship,
+  removePageRelationship,
 } from "./actions";
 import { DeletePageButton } from "./DeletePageButton";
 import { Select } from "@/components/ui/Select";
@@ -87,8 +91,8 @@ interface PageEditorProps {
   chapterType?: string;
   /**
    * The DB id of the chapter this page was introduced in. Passed alongside
-   * `introChapterIdx` so the admin intro-chapter selector can write back to
-   * the server via `updatePageIntroChapter`.
+   * `introChapterIdx` so the admin intro-chapter selector can stage a change
+   * that Save writes via `updatePageIntroChapter`.
    */
   introChapterId: number | null;
   /** The idx of the chapter this page was introduced in. Chapters before this are disabled in the "Writing as of:" selector. */
@@ -180,7 +184,8 @@ interface PageEditorProps {
  * a second MDEditor + image URL input for the infobox.
  * Edit mode is driven by the global `EditModeContext`; the `<EditModeFAB>`
  * triggers save and discard.
- * On save, calls the `savePageContent` Server Action which writes via SCD Type 2.
+ * Every edit-mode change (content, infobox, intro chapter, titles, parents) is
+ * a local draft: Save applies them all, Discard reverts them all.
  *
  * In edit mode, the "Writing as of:" chapter selector defaults to the reader's
  * current chapter (readingChapterId) so the editor writes content that aligns
@@ -272,6 +277,14 @@ export function PageEditor(props: PageEditorProps) {
   const [currentParentPages, setCurrentParentPages] =
     useState<ParentPageEntry[]>(parentPages);
 
+  // Staged parent list; diffed against currentParentPages on save.
+  const [draftParentPages, setDraftParentPages] =
+    useState<ParentPageEntry[]>(parentPages);
+
+  // Staged title revisions; diffed against pageTitleEntries on save.
+  const [draftTitleEntries, setDraftTitleEntries] =
+    useState<PageTitleEntry[]>(pageTitleEntries);
+
   const [currentAllSerialPages, setCurrentAllSerialPages] = useState<
     { id: number; title: string }[]
   >(allSerialPages);
@@ -308,11 +321,40 @@ export function PageEditor(props: PageEditorProps) {
   const hiddenSuggestionCount =
     pendingSuggestions.length - visibleSuggestions.length;
 
+  const savedTitleMap = new Map(
+    pageTitleEntries.map((e) => [e.chapterId, e.title]),
+  );
+  const draftTitleMap = new Map(
+    draftTitleEntries.map((e) => [e.chapterId, e.title]),
+  );
+  const titleAdds = draftTitleEntries.filter(
+    (e) => savedTitleMap.get(e.chapterId) !== e.title,
+  );
+  const titleDeletes = pageTitleEntries
+    .filter((e) => !draftTitleMap.has(e.chapterId))
+    .map((e) => e.chapterId);
+
+  const savedParentIds = new Set(currentParentPages.map((p) => p.id));
+  const draftParentIds = new Set(draftParentPages.map((p) => p.id));
+  const parentAdds = draftParentPages
+    .filter((p) => !savedParentIds.has(p.id))
+    .map((p) => p.id);
+  const parentRemoves = currentParentPages
+    .filter((p) => !draftParentIds.has(p.id))
+    .map((p) => p.id);
+
+  const introChanged = draftIntroChapterId !== introChapterId;
+
   // Compute dirty state: true when any draft differs from the server-provided value.
   const isDirty =
     draftContent !== content ||
     draftInfoboxContent !== infoboxContent ||
-    draftFloaterImageUrl !== (floaterImageUrl ?? "");
+    draftFloaterImageUrl !== (floaterImageUrl ?? "") ||
+    introChanged ||
+    titleAdds.length > 0 ||
+    titleDeletes.length > 0 ||
+    parentAdds.length > 0 ||
+    parentRemoves.length > 0;
 
   // Propagate dirty state into EditModeContext so the navigation guard can react.
   useEffect(() => {
@@ -338,6 +380,8 @@ export function PageEditor(props: PageEditorProps) {
     setCurrentInfoboxLastUpdatedIdx(infoboxLastUpdatedChapterIdx);
     setDraftFloaterImageUrl(floaterImageUrl ?? "");
     setCurrentParentPages(parentPages);
+    setDraftParentPages(parentPages);
+    setDraftTitleEntries(pageTitleEntries);
     setCurrentAllSerialPages(allSerialPages);
     setSelectedChapterId(readingChapterId ?? headChapterId);
     setDraftIntroChapterId(introChapterId);
@@ -348,6 +392,7 @@ export function PageEditor(props: PageEditorProps) {
     infoboxLastUpdatedChapterIdx,
     floaterImageUrl,
     parentPages,
+    pageTitleEntries,
     allSerialPages,
     readingChapterId,
     headChapterId,
@@ -356,6 +401,45 @@ export function PageEditor(props: PageEditorProps) {
 
   const handleSave = useCallback(() => {
     startTransition(async () => {
+      // Page settings are applied first so a failure (e.g. a parent cycle)
+      // aborts before content is written and leaves every draft intact.
+      // Title/parent adds run before deletes so the "last title" and
+      // orphan guards never trip mid-save.
+      try {
+        if (introChanged && draftIntroChapterId !== null) {
+          await updatePageIntroChapter(pageId, draftIntroChapterId);
+        }
+        for (const t of titleAdds) {
+          await addPageTitle(serialSlug, pageSlug, t.chapterId, t.title);
+        }
+        for (const chapterId of titleDeletes) {
+          const res = await deletePageTitle(serialSlug, pageSlug, chapterId);
+          if (res.error) throw new Error(res.error);
+        }
+        if (selectedChapterId !== null) {
+          for (const parentId of parentAdds) {
+            const res = await addPageRelationship(
+              pageId,
+              parentId,
+              selectedChapterId,
+            );
+            if (res?.error) throw new Error(res.error);
+          }
+          for (const parentId of parentRemoves) {
+            const res = await removePageRelationship(
+              pageId,
+              parentId,
+              selectedChapterId,
+            );
+            if (res?.error) throw new Error(res.error);
+          }
+          setCurrentParentPages(draftParentPages);
+        }
+      } catch (err) {
+        alert(err instanceof Error ? err.message : String(err));
+        router.refresh();
+        return;
+      }
       await savePageContent(
         serialSlug,
         pageSlug,
@@ -374,28 +458,53 @@ export function PageEditor(props: PageEditorProps) {
     draftFloaterImageUrl,
     selectedChapterId,
     router,
+    pageId,
+    introChanged,
+    draftIntroChapterId,
+    titleAdds,
+    titleDeletes,
+    parentAdds,
+    parentRemoves,
+    draftParentPages,
   ]);
 
   useEffect(() => {
     return registerHandlers({ onSave: handleSave, onDiscard: handleDiscard });
   }, [registerHandlers, handleSave, handleDiscard]);
 
-  /**
-   * Persists the intro chapter change immediately (not deferred to the page
-   * save) so the spoiler gate updates as soon as the admin confirms. A
-   * router.refresh() revalidates the SSR view to reflect the new gate.
-   */
-  function handleIntroChapterChange(chapterId: number) {
-    const previousId = draftIntroChapterId;
-    setDraftIntroChapterId(chapterId);
-    startTransition(async () => {
-      try {
-        await updatePageIntroChapter(pageId, chapterId);
-        router.refresh();
-      } catch {
-        setDraftIntroChapterId(previousId);
-      }
-    });
+  function stageTitleAdd(chapterId: number, title: string) {
+    const ch = allChapters.find((c) => c.id === chapterId);
+    const chapterLabel = ch ? `${ch.volumeName} - ${ch.displayName}` : "";
+    const idxOf = (id: number) =>
+      allChapters.find((c) => c.id === id)?.idx ?? 0;
+    setDraftTitleEntries((prev) =>
+      [
+        ...prev.filter((e) => e.chapterId !== chapterId),
+        { chapterId, chapterLabel, title },
+      ].sort((x, y) => idxOf(x.chapterId) - idxOf(y.chapterId)),
+    );
+  }
+
+  function stageTitleDelete(chapterId: number) {
+    setDraftTitleEntries((prev) => prev.filter((e) => e.chapterId !== chapterId));
+  }
+
+  function stageParentAdd(parentId: number) {
+    const page = currentAllSerialPages.find((p) => p.id === parentId);
+    if (!page) return;
+    setDraftParentPages((prev) => [
+      ...prev,
+      currentParentPages.find((p) => p.id === parentId) ?? {
+        id: page.id,
+        name: page.title,
+        slug: "",
+        title: page.title,
+      },
+    ]);
+  }
+
+  function stageParentRemove(parentId: number) {
+    setDraftParentPages((prev) => prev.filter((p) => p.id !== parentId));
   }
 
   /** Applies previous/next revision metadata for both the body and infobox fields. */
@@ -460,6 +569,7 @@ export function PageEditor(props: PageEditorProps) {
       setDraftFloaterImageUrl(data.floaterImageUrl ?? "");
       applyRevisionMetadata(data);
       setCurrentParentPages(parents);
+      setDraftParentPages(parents);
       setCurrentAllSerialPages(serialPages);
     });
   }
@@ -654,22 +764,30 @@ export function PageEditor(props: PageEditorProps) {
 
       {!isHomePage && allChapters.length > 0 && (
         <Box col className="gap-2">
-          <Text variant="label">Introduced in {chapterType ?? "Chapter"}</Text>
+          <Text variant="label">
+            Hidden from readers before {chapterType ?? "Chapter"}
+          </Text>
           <Select<number>
             options={introChapterSelectOptions}
             placeholder="Select a chapter…"
             value={draftIntroChapterId ?? undefined}
-            onChange={handleIntroChapterChange}
+            onChange={setDraftIntroChapterId}
             disabled={isPending}
           />
+          <Text muted className="text-xs">
+            The page and its title are hidden from readers whose progress is
+            before this {(chapterType ?? "chapter").toLowerCase()}. Applied on
+            Save.
+          </Text>
         </Box>
       )}
 
       {!isHomePage && (
         <PageTitlesPanel
-          serialSlug={serialSlug}
-          pageSlug={pageSlug}
-          pageTitleEntries={pageTitleEntries}
+          pageTitleEntries={draftTitleEntries}
+          unsavedChapterIds={new Set(titleAdds.map((t) => t.chapterId))}
+          onAdd={stageTitleAdd}
+          onDelete={stageTitleDelete}
           chapterSelectOptions={chapterSelectOptions}
           isPending={isPending}
         />
@@ -678,9 +796,16 @@ export function PageEditor(props: PageEditorProps) {
       {!isHomePage && (
         <PageRelationshipsPanel
           pageId={pageId}
-          parentPages={currentParentPages}
+          parentPages={draftParentPages}
+          unsavedParentIds={new Set(parentAdds)}
           allSerialPages={currentAllSerialPages}
-          chapterId={selectedChapterId}
+          chapterLabel={
+            allChapters.find((c) => c.id === selectedChapterId)?.displayName ??
+            null
+          }
+          onAdd={stageParentAdd}
+          onRemove={stageParentRemove}
+          isPending={isPending}
         />
       )}
 
