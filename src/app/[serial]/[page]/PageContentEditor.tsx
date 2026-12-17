@@ -12,7 +12,10 @@ import type { ChapterData } from "./types";
 type PageContentEditorProps = {
   /** Heading shown above the editor and in the remove-revision dialog title. */
   label: string;
-  /** When true, shows the label as a heading with a preview-tooltip info icon (used for the page body). */
+  /**
+   * When true, shows the label as a heading with a preview-tooltip info icon (used for the page body).
+   * @default false
+   */
   isBody?: boolean;
   /** The currently saved content, used as the "current" side of the remove-revision diff. */
   savedContent: string;
@@ -54,7 +57,10 @@ type PageContentEditorProps = {
    * the exact range of chapters that would be affected.
    */
   nextRevisionChapterIdx: number | null;
-  /** Editor height in pixels. Defaults to 300 (body); pass a smaller value for the infobox. */
+  /**
+   * Editor height in pixels; pass a smaller value for the infobox.
+   * @default 300
+   */
   height?: number;
   /** Replaces the default markdown editor (e.g. the infobox field form). */
   editor?: ReactNode;

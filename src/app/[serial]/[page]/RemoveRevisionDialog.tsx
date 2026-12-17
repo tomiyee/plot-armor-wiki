@@ -96,6 +96,12 @@ type DiffLineProps = {
   line: UnifiedLine;
 };
 
+/**
+ * One row of the unified diff, tinted by whether it is removed, added or context.
+ *
+ * @example
+ * <DiffLine line={{ text: "**Species**", type: "removed" }} />
+ */
 function DiffLine(props: DiffLineProps) {
   const { line } = props;
   return (
@@ -128,6 +134,12 @@ type ImpactStepProps = {
   tone: "removed" | "result" | "neutral";
 };
 
+/**
+ * One card in the removal impact summary.
+ *
+ * @example
+ * <ImpactStep caption="Removing revision at" value="Volume 1 · 1.08" tone="removed" />
+ */
 function ImpactStep(props: ImpactStepProps) {
   const { caption, value, tone } = props;
   return (
