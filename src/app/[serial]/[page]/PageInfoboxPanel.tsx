@@ -1,6 +1,15 @@
 "use client";
 
-import type { Dispatch, SetStateAction } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
+import { FileCode2, ImageIcon, Rows3 } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Tooltip } from "@/components/ui/Tooltip";
+import {
+  parseInfoboxFields,
+  serializeInfoboxFields,
+  type InfoboxField,
+} from "@/lib/infobox-fields";
+import { InfoboxFieldsEditor } from "./InfoboxFieldsEditor";
 import { Text } from "@/components/ui/Text";
 import { Box } from "@/components/ui/Box";
 import { Input } from "@/components/ui/Input";
@@ -8,6 +17,8 @@ import { Label } from "@/components/ui/Label";
 import { InfoIcon } from "@/components/ui/InfoIcon";
 import { PageContentEditor } from "./PageContentEditor";
 import type { ChapterData } from "./types";
+
+type EditorMode = "fields" | "markdown";
 
 type PageInfoboxPanelProps = {
   /** The saved infobox content at the reader's current chapter cutoff, used as the diff baseline. */
@@ -45,8 +56,9 @@ type PageInfoboxPanelProps = {
 };
 
 /**
- * Edit-mode panel for the page infobox: a single chapter-versioned content
- * field plus an image URL. Whether the infobox renders at all in read mode is
+ * Edit-mode panel for the page infobox: a chapter-versioned content field plus
+ * an image URL with a live preview. Content is edited as label/value rows by
+ * default and falls back to raw markdown when it can't be parsed as rows. Whether the infobox renders at all in read mode is
  * derived from whether either field is non-empty at the reader's cutoff -
  * there is no longer a separate "enabled" flag or row structure to manage.
  *
@@ -88,25 +100,100 @@ export function PageInfoboxPanel(props: PageInfoboxPanelProps) {
     chapterType,
   } = props;
 
+  // Rows are kept locally so blank rows survive while being filled in
+  // (serialization drops them). Re-derive whenever the draft changes from
+  // outside: chapter switch, discard, or "Remove revision".
+  const [rows, setRows] = useState(() => ({
+    source: draftContent,
+    fields: parseInfoboxFields(draftContent),
+  }));
+  if (rows.source !== draftContent) {
+    setRows({ source: draftContent, fields: parseInfoboxFields(draftContent) });
+  }
+  const canUseFields = rows.fields !== null;
+  const [preferredMode, setPreferredMode] = useState<EditorMode>("fields");
+  const mode: EditorMode = canUseFields ? preferredMode : "markdown";
+
+  function handleFieldsChange(fields: InfoboxField[]) {
+    const markdown = serializeInfoboxFields(fields);
+    setRows({ source: markdown, fields });
+    setDraftContent(markdown);
+  }
+
+  const modeToggle = (
+    <Box className="rounded-lg border bg-background p-0.5">
+      {(["fields", "markdown"] as const).map((m) => {
+        const disabled = m === "fields" && !canUseFields;
+        const button = (
+          <Button
+            key={m}
+            type="button"
+            size="xs"
+            variant={mode === m ? "secondary" : "ghost"}
+            aria-pressed={mode === m}
+            disabled={disabled}
+            onClick={() => setPreferredMode(m)}
+          >
+            {m === "fields" ? <Rows3 /> : <FileCode2 />}
+            {m === "fields" ? "Fields" : "Markdown"}
+          </Button>
+        );
+        return disabled ? (
+          <Tooltip
+            key={m}
+            content="This infobox has content that is not simple label/value pairs, so it can only be edited as markdown."
+          >
+            {button}
+          </Tooltip>
+        ) : (
+          button
+        );
+      })}
+    </Box>
+  );
+
   return (
     <Box col className="gap-4 rounded-lg border border-infobox-border bg-infobox-bg p-4">
       <Box className="items-center gap-2">
         <Text variant="h3">Infobox</Text>
         <InfoIcon contents="The infobox floats on the right side of the page showing an image and key facts about this subject. It's chapter-versioned, and only appears to readers when it has content or an image at their current chapter." />
+        <Box className="ml-auto">{modeToggle}</Box>
       </Box>
 
-      <Box col className="gap-1.5">
-        <Label htmlFor="floater-image-url">Image URL</Label>
-        <Input
-          id="floater-image-url"
-          value={draftFloaterImageUrl}
-          onChange={(e) => setDraftFloaterImageUrl(e.target.value)}
-          placeholder="https://…"
-        />
+      <Box className="items-start gap-3">
+        <Box className="size-16 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-background">
+          {draftFloaterImageUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- arbitrary external URL preview
+            <img
+              src={draftFloaterImageUrl}
+              alt="Infobox image preview"
+              className="size-full object-cover"
+            />
+          ) : (
+            <ImageIcon size={20} className="text-muted-foreground" />
+          )}
+        </Box>
+        <Box col flex={1} className="min-w-0 gap-1.5">
+          <Label htmlFor="floater-image-url">Image URL</Label>
+          <Input
+            id="floater-image-url"
+            value={draftFloaterImageUrl}
+            onChange={(e) => setDraftFloaterImageUrl(e.target.value)}
+            placeholder="https://…"
+          />
+        </Box>
       </Box>
 
       <PageContentEditor
         label="Infobox content"
+        editor={
+          mode === "fields" && rows.fields ? (
+            <InfoboxFieldsEditor
+              fields={rows.fields}
+              onChange={handleFieldsChange}
+            />
+          ) : undefined
+        }
         savedContent={savedContent}
         draftContent={draftContent}
         lastUpdatedIdx={lastUpdatedIdx}
