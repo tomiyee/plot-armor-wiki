@@ -1,19 +1,18 @@
-import { useState } from "react";
-import { Eraser } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { Eraser, History } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Text } from "@/components/ui/Text";
 import { Box } from "@/components/ui/Box";
 import { Button } from "@/components/ui/Button";
-import { Tooltip } from "@/components/ui/Tooltip";
 import { WikiLinkMDEditor } from "@/components/MDEditor/index";
 import { InfoIcon } from "@/components/ui/InfoIcon";
-import { LastUpdatedTag } from "./LastUpdatedTag";
 import { RemoveRevisionDialog } from "./RemoveRevisionDialog";
 import type { ChapterData } from "./types";
 
 type PageContentEditorProps = {
   /** Heading shown above the editor and in the remove-revision dialog title. */
   label: string;
-  /** When true, hides the heading and shows a preview-tooltip info icon instead (used for the page body). */
+  /** When true, shows the label as a heading with a preview-tooltip info icon (used for the page body). */
   isBody?: boolean;
   /** The currently saved content, used as the "current" side of the remove-revision diff. */
   savedContent: string;
@@ -57,11 +56,14 @@ type PageContentEditorProps = {
   nextRevisionChapterIdx: number | null;
   /** Editor height in pixels. Defaults to 300 (body); pass a smaller value for the infobox. */
   height?: number;
+  /** Replaces the default markdown editor (e.g. the infobox field form). */
+  editor?: ReactNode;
 };
 
 /**
  * Editor for a single chapter-versioned page content field (the page body or
- * the infobox content), with a "Remove revision" action that opens a
+ * the infobox content). A status bar states which chapter's revision is being
+ * edited (or that saving forks a new one), next to a "Remove revision" action that opens a
  * confirmation dialog showing a side-by-side diff and chapter impact
  * timeline before loading the previous revision into the draft.
  *
@@ -100,6 +102,7 @@ export function PageContentEditor(props: PageContentEditorProps) {
     allChapters,
     nextRevisionChapterIdx,
     height = 300,
+    editor,
   } = props;
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -109,59 +112,93 @@ export function PageContentEditor(props: PageContentEditorProps) {
     setIsDialogOpen(false);
   }
 
+  const chapterLabel = (idx: number | null) => {
+    if (idx === null) return null;
+    const ch = allChapters.find((c) => c.idx === idx);
+    return ch ? `${ch.volumeName} · ${ch.displayName}` : `Chapter ${idx}`;
+  };
+  const revisionLabel = chapterLabel(lastUpdatedIdx);
+  const targetLabel = chapterLabel(selectedChapterIdx);
+  const isRevisionHere =
+    lastUpdatedIdx !== null && lastUpdatedIdx === selectedChapterIdx;
+
   return (
     <Box col className="gap-2">
-      <Box className="items-center gap-2 flex-wrap">
-        {!isBody && <Text variant="h2">{label}</Text>}
-        {isBody && (
+      {isBody && (
+        <Box className="items-center gap-2">
+          <Text variant="h3">{label}</Text>
           <InfoIcon contents="This content will appear in preview tooltips when this page is mentioned elsewhere." />
-        )}
-        <LastUpdatedTag
-          lastUpdatedIdx={lastUpdatedIdx}
-          selectedChapterIdx={selectedChapterIdx}
-        />
-        <Box className="ml-auto">
-          {lastUpdatedIdx !== null ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setIsDialogOpen(true)}
-              aria-label={`Remove this ${label.toLowerCase()}'s revision`}
-              className="text-muted-foreground hover:text-foreground gap-1.5"
-            >
-              <Eraser size={14} />
-              Remove revision
-            </Button>
-          ) : (
-            <Tooltip content="No revision exists yet">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled
-                aria-label={`Remove this ${label.toLowerCase()}'s revision`}
-                className="gap-1.5"
-              >
-                <Eraser size={14} />
-                Remove revision
-              </Button>
-            </Tooltip>
-          )}
         </Box>
+      )}
+
+      <Box
+        className={cn(
+          "items-center gap-2 rounded-md border px-3 py-1.5 text-sm",
+          isRevisionHere
+            ? "border-accent bg-accent/40"
+            : "border-dashed bg-muted/40",
+        )}
+      >
+        <History size={14} className="shrink-0 text-muted-foreground" />
+        <Text as="span" className="min-w-0 flex-1 text-sm text-muted-foreground">
+          {lastUpdatedIdx === null ? (
+            <>
+              No revision yet. Saving creates the first one at{" "}
+              <Text as="span" className="text-sm font-medium text-foreground">
+                {targetLabel}
+              </Text>
+              .
+            </>
+          ) : isRevisionHere ? (
+            <>
+              Editing the revision at{" "}
+              <Text as="span" className="text-sm font-medium text-foreground">
+                {revisionLabel}
+              </Text>
+              .
+            </>
+          ) : (
+            <>
+              Inherited from{" "}
+              <Text as="span" className="text-sm font-medium text-foreground">
+                {revisionLabel}
+              </Text>
+              . Changes save as a new revision at{" "}
+              <Text as="span" className="text-sm font-medium text-foreground">
+                {targetLabel}
+              </Text>
+              .
+            </>
+          )}
+        </Text>
+        {lastUpdatedIdx !== null && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={() => setIsDialogOpen(true)}
+            aria-label={`Remove this ${label.toLowerCase()}'s revision`}
+            className="shrink-0 text-muted-foreground hover:text-destructive"
+          >
+            <Eraser />
+            Remove revision
+          </Button>
+        )}
       </Box>
 
-      <WikiLinkMDEditor
-        value={draftContent}
-        onChange={(val) => onChange(val ?? "")}
-        height={height}
-        preview="edit"
-        wikiPages={wikiPages}
-        serialSlug={serialSlug}
-        wikiChapters={wikiChapters}
-        chapterType={chapterType}
-        maxChapterIdx={selectedChapterIdx}
-      />
+      {editor ?? (
+        <WikiLinkMDEditor
+          value={draftContent}
+          onChange={(val) => onChange(val ?? "")}
+          height={height}
+          preview="edit"
+          wikiPages={wikiPages}
+          serialSlug={serialSlug}
+          wikiChapters={wikiChapters}
+          chapterType={chapterType}
+          maxChapterIdx={selectedChapterIdx}
+        />
+      )}
 
       <RemoveRevisionDialog
         isOpen={isDialogOpen}
