@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import dynamic from "next/dynamic";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { Box } from "@/components/ui/Box";
 import { Text } from "@/components/ui/Text";
@@ -7,33 +9,84 @@ import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import type { InfoboxField } from "@/lib/infobox-fields";
 
+const WikiLinkMDEditor = dynamic(
+  () => import("@/components/MDEditor").then((m) => m.WikiLinkMDEditor),
+  { ssr: false },
+);
+
 type InfoboxFieldsEditorProps = {
   /** Current rows, parsed from the infobox draft markdown. */
   fields: InfoboxField[];
   /** Called with the full new row list after any edit, add, remove or move. */
   onChange: (fields: InfoboxField[]) => void;
+  /** Slug of the serial, used to build wiki-link previews. */
+  serialSlug: string;
+  /** Pages offered by `[[` autocomplete in value cells. */
+  wikiPages: { name: string; slug: string; introIdx?: number | null }[];
+  /** Chapters offered by `[[` autocomplete in value cells. */
+  wikiChapters?: { name: string; idx: number }[];
+  /** The serial's chapter type label (e.g. `"Chapter"`). */
+  chapterType?: string;
+  /** Latest chapter idx the ref picker may offer. */
+  maxChapterIdx?: number | null;
 };
+
+let nextRowId = 0;
 
 /**
  * Form-style editor for the infobox: one label/value row per fact, so editors
  * never have to hand-write the `**Label**` + value markdown convention. Values
- * are still markdown, so `[[page:slug]]` links typed here render as links.
+ * use the inline WYSIWYG editor, so wiki links render as chips and `[[` opens
+ * autocomplete, just like the full markdown editor.
  *
  * @example
  * <InfoboxFieldsEditor fields={fields} onChange={(next) => setDraft(serializeInfoboxFields(next))} />
  */
 export function InfoboxFieldsEditor(props: InfoboxFieldsEditorProps) {
-  const { fields, onChange } = props;
+  const {
+    fields,
+    onChange,
+    serialSlug,
+    wikiPages,
+    wikiChapters,
+    chapterType,
+    maxChapterIdx,
+  } = props;
+
+  // Stable row keys: each value cell is an uncontrolled editor seeded once, so
+  // rows must keep their identity across moves/removals. When `fields` changes
+  // from outside (e.g. switching chapter), mint new keys to reseed the editors.
+  const [keyed, setKeyed] = useState(() => ({
+    fields,
+    ids: fields.map(() => nextRowId++),
+  }));
+  let ids = keyed.ids;
+  if (keyed.fields !== fields) {
+    // Our own emits are already recorded in `keyed`; anything else is external.
+    ids = fields.map(() => nextRowId++);
+    setKeyed({ fields, ids });
+  }
+
+  function emit(next: InfoboxField[], nextIds: number[]) {
+    setKeyed({ fields: next, ids: nextIds });
+    onChange(next);
+  }
 
   function update(index: number, patch: Partial<InfoboxField>) {
-    onChange(fields.map((f, i) => (i === index ? { ...f, ...patch } : f)));
+    emit(
+      fields.map((f, i) => (i === index ? { ...f, ...patch } : f)),
+      ids,
+    );
   }
 
   function move(index: number, delta: -1 | 1) {
     const next = [...fields];
+    const nextIds = [...ids];
     const [row] = next.splice(index, 1);
+    const [id] = nextIds.splice(index, 1);
     next.splice(index + delta, 0, row);
-    onChange(next);
+    nextIds.splice(index + delta, 0, id);
+    emit(next, nextIds);
   }
 
   return (
@@ -50,7 +103,7 @@ export function InfoboxFieldsEditor(props: InfoboxFieldsEditorProps) {
       )}
 
       {fields.map((field, index) => (
-        <Box key={index} className="group items-center gap-2">
+        <Box key={ids[index]} className="group items-start gap-2">
           <Input
             aria-label={`Field ${index + 1} name`}
             value={field.label}
@@ -58,13 +111,23 @@ export function InfoboxFieldsEditor(props: InfoboxFieldsEditorProps) {
             placeholder="e.g. Species"
             className="w-40 shrink-0 font-semibold sm:w-48"
           />
-          <Input
+          <Box
+            col
             aria-label={`${field.label || `Field ${index + 1}`} value`}
-            value={field.value}
-            onChange={(e) => update(index, { value: e.target.value })}
-            placeholder="Value - [[page:slug]] links work here"
             className="min-w-0 flex-1"
-          />
+          >
+            <WikiLinkMDEditor
+              inline
+              height={0}
+              value={field.value}
+              onChange={(v) => update(index, { value: (v ?? "").trim() })}
+              serialSlug={serialSlug}
+              wikiPages={wikiPages}
+              wikiChapters={wikiChapters}
+              chapterType={chapterType}
+              maxChapterIdx={maxChapterIdx}
+            />
+          </Box>
           <Box className="shrink-0 gap-0.5 opacity-60 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
             <Button
               type="button"
@@ -91,7 +154,12 @@ export function InfoboxFieldsEditor(props: InfoboxFieldsEditorProps) {
               variant="ghost"
               size="icon-sm"
               aria-label={`Remove ${field.label || "field"}`}
-              onClick={() => onChange(fields.filter((_, i) => i !== index))}
+              onClick={() =>
+                emit(
+                  fields.filter((_, i) => i !== index),
+                  ids.filter((_, i) => i !== index),
+                )
+              }
               className="hover:text-destructive"
             >
               <X />
@@ -110,7 +178,9 @@ export function InfoboxFieldsEditor(props: InfoboxFieldsEditorProps) {
         type="button"
         variant="outline"
         size="sm"
-        onClick={() => onChange([...fields, { label: "", value: "" }])}
+        onClick={() =>
+          emit([...fields, { label: "", value: "" }], [...ids, nextRowId++])
+        }
         className="self-start"
       >
         <Plus />

@@ -191,6 +191,11 @@ export function PageInfoboxPanel(props: PageInfoboxPanelProps) {
             <InfoboxFieldsEditor
               fields={rows.fields}
               onChange={handleFieldsChange}
+              serialSlug={serialSlug}
+              wikiPages={wikiPages}
+              wikiChapters={wikiChapters}
+              chapterType={chapterType}
+              maxChapterIdx={selectedChapterIdx}
             />
           ) : undefined
         }
