@@ -112,6 +112,12 @@ export function PageInfoboxPanel(props: PageInfoboxPanelProps) {
   }
   const canUseFields = rows.fields !== null;
   const [preferredMode, setPreferredMode] = useState<EditorMode>("fields");
+  // Once Fields is unavailable, stay in Markdown even if a later keystroke
+  // makes the draft parseable again; flipping would unmount the editor
+  // mid-typing. The user switches back with the toggle.
+  if (!canUseFields && preferredMode !== "markdown") {
+    setPreferredMode("markdown");
+  }
   const mode: EditorMode = canUseFields ? preferredMode : "markdown";
 
   function handleFieldsChange(fields: InfoboxField[]) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { arrayMove } from "@dnd-kit/sortable";
 import dynamic from "next/dynamic";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { Box } from "@/components/ui/Box";
@@ -80,13 +81,10 @@ export function InfoboxFieldsEditor(props: InfoboxFieldsEditorProps) {
   }
 
   function move(index: number, delta: -1 | 1) {
-    const next = [...fields];
-    const nextIds = [...ids];
-    const [row] = next.splice(index, 1);
-    const [id] = nextIds.splice(index, 1);
-    next.splice(index + delta, 0, row);
-    nextIds.splice(index + delta, 0, id);
-    emit(next, nextIds);
+    emit(
+      arrayMove(fields, index, index + delta),
+      arrayMove(ids, index, index + delta),
+    );
   }
 
   return (
@@ -107,7 +105,7 @@ export function InfoboxFieldsEditor(props: InfoboxFieldsEditorProps) {
           <Input
             aria-label={`Field ${index + 1} name`}
             value={field.label}
-            onChange={(e) => update(index, { label: e.target.value })}
+            onChange={(e) => update(index, { label: e.target.value.replace(/\*/g, "") })}
             placeholder="e.g. Species"
             className="w-40 shrink-0 font-semibold sm:w-48"
           />

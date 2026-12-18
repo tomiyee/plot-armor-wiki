@@ -20,6 +20,20 @@ export interface ChapterData {
   volumeName: string;
 }
 
+/**
+ * Formats a chapter idx as "Volume · Chapter" so the revision status bar and
+ * remove-revision dialog stay consistent. Falls back to "Chapter N" when the
+ * idx is not in `allChapters`; returns null for a null idx.
+ */
+export function formatChapterLabel(
+  allChapters: ChapterData[],
+  idx: number | null,
+): string | null {
+  if (idx === null) return null;
+  const ch = allChapters.find((c) => c.idx === idx);
+  return ch ? `${ch.volumeName} · ${ch.displayName}` : `Chapter ${idx}`;
+}
+
 export interface PageTitleEntry {
   chapterId: number;
   /** Human-readable label, e.g. "Volume 1 - Chapter 3". */

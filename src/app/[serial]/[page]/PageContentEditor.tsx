@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { WikiLinkMDEditor } from "@/components/MDEditor/index";
 import { InfoIcon } from "@/components/ui/InfoIcon";
 import { RemoveRevisionDialog } from "./RemoveRevisionDialog";
-import type { ChapterData } from "./types";
+import { formatChapterLabel, type ChapterData } from "./types";
 
 type PageContentEditorProps = {
   /** Heading shown above the editor and in the remove-revision dialog title. */
@@ -118,13 +118,8 @@ export function PageContentEditor(props: PageContentEditorProps) {
     setIsDialogOpen(false);
   }
 
-  const chapterLabel = (idx: number | null) => {
-    if (idx === null) return null;
-    const ch = allChapters.find((c) => c.idx === idx);
-    return ch ? `${ch.volumeName} · ${ch.displayName}` : `Chapter ${idx}`;
-  };
-  const revisionLabel = chapterLabel(lastUpdatedIdx);
-  const targetLabel = chapterLabel(selectedChapterIdx);
+  const revisionLabel = formatChapterLabel(allChapters, lastUpdatedIdx);
+  const targetLabel = formatChapterLabel(allChapters, selectedChapterIdx);
   const isRevisionHere =
     lastUpdatedIdx !== null && lastUpdatedIdx === selectedChapterIdx;
 

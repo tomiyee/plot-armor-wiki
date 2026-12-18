@@ -23,8 +23,11 @@ export function serializeInfoboxFields(fields: InfoboxField[]): string {
     const l = label.trim();
     const v = value.trim();
     if (!l && !v) continue;
-    blocks.push(`**${l || "Untitled"}**`);
-    if (v) blocks.push(v);
+    const name = l || "Untitled";
+    // A bold-only value paragraph would re-parse as another label; keep it on
+    // the label's line (`**Label:** value`), which parses unambiguously.
+    if (LABEL_BLOCK.test(v)) blocks.push(`**${name}:** ${v}`);
+    else blocks.push(`**${name}**`, ...(v ? [v] : []));
   }
   return blocks.join("\n\n");
 }

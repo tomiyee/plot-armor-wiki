@@ -1,6 +1,8 @@
 "use client";
 
+import { useMemo } from "react";
 import { ArrowRight } from "lucide-react";
+import { diffLines } from "diff";
 import { cn } from "@/lib/utils";
 import { Box } from "@/components/ui/Box";
 import { Text } from "@/components/ui/Text";
@@ -13,79 +15,22 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/Dialog";
-import type { ChapterData } from "./types";
-
-// ── Line diff ──────────────────────────────────────────────────────────────
-
-type LineType = "equal" | "removed" | "added" | "empty";
-
-type DiffRow = {
-  left: { text: string; type: LineType };
-  right: { text: string; type: LineType };
-};
-
-/**
- * LCS-based line diff. Returns aligned row pairs for a side-by-side view.
- * "removed" rows appear only on the left (lines deleted from current);
- * "added" rows appear only on the right (lines present in previous but not current).
- */
-function computeLineDiff(current: string, previous: string): DiffRow[] {
-  const a = current ? current.split("\n") : [];
-  const b = previous ? previous.split("\n") : [];
-  const m = a.length;
-  const n = b.length;
-
-  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
-  for (let i = 1; i <= m; i++) {
-    for (let j = 1; j <= n; j++) {
-      dp[i][j] =
-        a[i - 1] === b[j - 1]
-          ? dp[i - 1][j - 1] + 1
-          : Math.max(dp[i - 1][j], dp[i][j - 1]);
-    }
-  }
-
-  const rows: DiffRow[] = [];
-  let i = m;
-  let j = n;
-  while (i > 0 || j > 0) {
-    if (i > 0 && j > 0 && a[i - 1] === b[j - 1]) {
-      rows.unshift({
-        left: { text: a[i - 1], type: "equal" },
-        right: { text: b[j - 1], type: "equal" },
-      });
-      i--;
-      j--;
-    } else if (j > 0 && (i === 0 || dp[i][j - 1] >= dp[i - 1][j])) {
-      rows.unshift({
-        left: { text: "", type: "empty" },
-        right: { text: b[j - 1], type: "added" },
-      });
-      j--;
-    } else {
-      rows.unshift({
-        left: { text: a[i - 1], type: "removed" },
-        right: { text: "", type: "empty" },
-      });
-      i--;
-    }
-  }
-  return rows;
-}
+import { formatChapterLabel, type ChapterData } from "./types";
 
 // ── Unified diff ───────────────────────────────────────────────────────────
 
 type UnifiedLine = { text: string; type: "equal" | "removed" | "added" };
 
-/** Flattens aligned diff rows into a single-column (unified) line list. */
-function toUnifiedLines(rows: DiffRow[]): UnifiedLine[] {
+/**
+ * Unified line diff of what readers see change: lines only in `current` are
+ * "removed", lines only in `previous` are "added".
+ */
+function computeUnifiedLines(current: string, previous: string): UnifiedLine[] {
   const lines: UnifiedLine[] = [];
-  for (const { left, right } of rows) {
-    if (left.type === "equal") lines.push({ text: left.text, type: "equal" });
-    else if (left.type === "removed")
-      lines.push({ text: left.text, type: "removed" });
-    else if (right.type === "added")
-      lines.push({ text: right.text, type: "added" });
+  for (const part of diffLines(current, previous)) {
+    const type = part.removed ? "removed" : part.added ? "added" : "equal";
+    const texts = part.value.replace(/\n$/, "").split("\n");
+    for (const text of texts) lines.push({ text, type });
   }
   // Blank context lines add noise to markdown paragraph diffs.
   return lines.filter((l) => l.type !== "equal" || l.text.trim() !== "");
@@ -231,12 +176,8 @@ export function RemoveRevisionDialog(props: RemoveRevisionDialogProps) {
     nextRevisionChapterIdx,
   } = props;
 
-  const selectedChapter = allChapters.find((c) => c.idx === selectedChapterIdx);
-  const chapterLabel = selectedChapter
-    ? `${selectedChapter.volumeName} · ${selectedChapter.displayName}`
-    : selectedChapterIdx !== null
-      ? `Chapter ${selectedChapterIdx}`
-      : "the selected chapter";
+  const chapterLabel =
+    formatChapterLabel(allChapters, selectedChapterIdx) ?? "the selected chapter";
 
   // Affected chapters: from selectedChapterIdx up to (but not including) the next revision.
   // When no next revision exists, all chapters from selectedChapterIdx onwards are affected.
@@ -250,29 +191,20 @@ export function RemoveRevisionDialog(props: RemoveRevisionDialogProps) {
       : [];
   const affectedCount = affectedChapters.length;
 
-  const nextChapter =
-    nextRevisionChapterIdx !== null
-      ? allChapters.find((c) => c.idx === nextRevisionChapterIdx)
-      : null;
-  const nextChapterLabel = nextChapter
-    ? `${nextChapter.volumeName} · ${nextChapter.displayName}`
-    : null;
-
-  const label = (idx: number | null) => {
-    if (idx === null) return null;
-    const ch = allChapters.find((c) => c.idx === idx);
-    return ch ? `${ch.volumeName} · ${ch.displayName}` : `Chapter ${idx}`;
-  };
+  const nextChapterLabel = formatChapterLabel(allChapters, nextRevisionChapterIdx);
+  const label = (idx: number | null) => formatChapterLabel(allChapters, idx);
   const lastAffected = affectedChapters[affectedChapters.length - 1];
   const rangeLabel =
     affectedCount <= 1
       ? chapterLabel
       : `${chapterLabel} – ${label(lastAffected.idx)}`;
 
-  const diffLines = toUnifiedLines(
-    computeLineDiff(currentContent, previousContent),
+  // The dialog stays mounted while closed; skip the diff until it is shown.
+  const unifiedLines = useMemo(
+    () => (isOpen ? computeUnifiedLines(currentContent, previousContent) : []),
+    [isOpen, currentContent, previousContent],
   );
-  const hasChanges = diffLines.some((l) => l.type !== "equal");
+  const hasChanges = unifiedLines.some((l) => l.type !== "equal");
 
   return (
     <Dialog isOpen={isOpen} onClose={onClose} popupClassName="sm:max-w-2xl">
@@ -319,7 +251,7 @@ export function RemoveRevisionDialog(props: RemoveRevisionDialogProps) {
               </Text>
             ) : (
               <Box col className="max-h-80 overflow-y-auto rounded-md border py-1">
-                {diffLines.map((line, idx) => (
+                {unifiedLines.map((line, idx) => (
                   <DiffLine key={idx} line={line} />
                 ))}
               </Box>

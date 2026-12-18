@@ -659,13 +659,32 @@ export function WikiLinkMDEditor(props: WikiLinkMDEditorProps) {
   );
 
   /**
+   * Inline fields hold a single paragraph: flatten pasted line breaks to spaces
+   * before Lexical splits them into paragraphs.
+   */
+  function handleInlinePaste(e: React.ClipboardEvent<HTMLDivElement>) {
+    const text = e.clipboardData.getData("text/plain");
+    if (!/\n/.test(text)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    document.execCommand("insertText", false, text.replace(/\s*\n+\s*/g, " "));
+  }
+
+  /**
    * Intercepts dropdown navigation keys in the capture phase on the wrapper div.
    * Capture fires before MDXEditor's Lexical key handlers, so our handler always
    * wins when the dropdown is open.
    */
   function handleKeyDownCapture(e: React.KeyboardEvent<HTMLDivElement>) {
-    if (inline && !isOpen && !isComposing && e.key === "Enter") {
+    if (
+      inline &&
+      !isOpen &&
+      !isComposing &&
+      e.key === "Enter" &&
+      (e.target as HTMLElement).isContentEditable
+    ) {
       // Inline fields hold a single paragraph; swallow newlines before Lexical.
+      // Only for the editable itself, so Enter still works in link/ref popovers.
       e.preventDefault();
       e.stopPropagation();
       e.nativeEvent.stopImmediatePropagation();
@@ -757,6 +776,7 @@ export function WikiLinkMDEditor(props: WikiLinkMDEditorProps) {
           : "relative rounded border border-border"
       }
       onKeyDownCapture={handleKeyDownCapture}
+      onPasteCapture={inline ? handleInlinePaste : undefined}
       onCompositionStart={() => setIsComposing(true)}
       onCompositionEnd={() => setIsComposing(false)}
     >
