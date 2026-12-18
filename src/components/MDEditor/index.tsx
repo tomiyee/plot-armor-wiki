@@ -106,6 +106,12 @@ type WikiLinkMDEditorProps = {
    * editors can't cite spoilers. Omit for no cap.
    */
   maxChapterIdx?: number | null;
+  /**
+   * Compact single-line mode for small inline fields (e.g. infobox values):
+   * no toolbar, tight padding, and Enter doesn't start a new paragraph.
+   * Wiki-link chips and `[[` autocomplete still work.
+   */
+  inline?: boolean;
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -186,6 +192,7 @@ export function WikiLinkMDEditor(props: WikiLinkMDEditorProps) {
     wikiChapters = [],
     chapterType,
     maxChapterIdx,
+    inline = false,
   } = props;
 
   // Sync MDXEditor's built-in .dark class with the app's class-based theme.
@@ -652,11 +659,37 @@ export function WikiLinkMDEditor(props: WikiLinkMDEditorProps) {
   );
 
   /**
+   * Inline fields hold a single paragraph: flatten pasted line breaks to spaces
+   * before Lexical splits them into paragraphs.
+   */
+  function handleInlinePaste(e: React.ClipboardEvent<HTMLDivElement>) {
+    const text = e.clipboardData.getData("text/plain");
+    if (!/\n/.test(text)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    document.execCommand("insertText", false, text.replace(/\s*\n+\s*/g, " "));
+  }
+
+  /**
    * Intercepts dropdown navigation keys in the capture phase on the wrapper div.
    * Capture fires before MDXEditor's Lexical key handlers, so our handler always
    * wins when the dropdown is open.
    */
   function handleKeyDownCapture(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (
+      inline &&
+      !isOpen &&
+      !isComposing &&
+      e.key === "Enter" &&
+      (e.target as HTMLElement).isContentEditable
+    ) {
+      // Inline fields hold a single paragraph; swallow newlines before Lexical.
+      // Only for the editable itself, so Enter still works in link/ref popovers.
+      e.preventDefault();
+      e.stopPropagation();
+      e.nativeEvent.stopImmediatePropagation();
+      return;
+    }
     if (!isOpen || isComposing) return;
 
     switch (e.key) {
@@ -695,7 +728,7 @@ export function WikiLinkMDEditor(props: WikiLinkMDEditorProps) {
       wikiPlugin,
       refPlugin,
       cellListPlugin,
-      toolbarPlugin({
+      ...(inline ? [] : [toolbarPlugin({
         toolbarContents: () => (
           <DiffSourceToggleWrapper>
             <UndoRedo />
@@ -715,7 +748,7 @@ export function WikiLinkMDEditor(props: WikiLinkMDEditorProps) {
             <InsertRefButton />
           </DiffSourceToggleWrapper>
         ),
-      }),
+      })]),
       headingsPlugin({ allowedHeadingLevels: [1, 2, 3, 4] }),
       listsPlugin(),
       quotePlugin(),
@@ -729,7 +762,7 @@ export function WikiLinkMDEditor(props: WikiLinkMDEditorProps) {
     ];
     // Toolbar buttons are self-contained and read mutable data from context,
     // so only diffBaseline (the diff baseline) is a real dep.
-  }, [diffBaseline]);
+  }, [diffBaseline, inline]);
 
   const pos = dropdownPos ?? { top: 0, left: 0 };
 
@@ -737,8 +770,13 @@ export function WikiLinkMDEditor(props: WikiLinkMDEditorProps) {
     <div
       ref={containerRef}
       style={{ "--editor-min-height": `${height}px` } as CSSProperties}
-      className="relative rounded border border-border"
+      className={
+        inline
+          ? "relative w-full rounded-lg border border-border bg-transparent shadow-xs focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50"
+          : "relative rounded border border-border"
+      }
       onKeyDownCapture={handleKeyDownCapture}
+      onPasteCapture={inline ? handleInlinePaste : undefined}
       onCompositionStart={() => setIsComposing(true)}
       onCompositionEnd={() => setIsComposing(false)}
     >
@@ -766,7 +804,11 @@ export function WikiLinkMDEditor(props: WikiLinkMDEditorProps) {
             onChange={handleChange}
             plugins={plugins}
             className={isDark ? "mdx-editor-wiki dark" : "mdx-editor-wiki"}
-            contentEditableClassName="max-w-none px-4 py-3 focus:outline-none"
+            contentEditableClassName={
+              inline
+                ? "max-w-none !px-3 !py-1 !text-sm focus:outline-none [&_p]:!my-0 [&_p]:!text-sm [&_p]:!leading-[26px]"
+                : "max-w-none px-4 py-3 focus:outline-none"
+            }
           />
           {editState && (
             <WikiLinkEditPopover
