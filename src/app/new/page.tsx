@@ -4,6 +4,7 @@ import { AccessNotice } from "@/components/AccessNotice";
 import { buttonVariants } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import { isAuthenticated } from "@/lib/auth-guard";
+import { fetchAllSerials } from "@/data/serials/queries";
 
 type NewSerialPageProps = {
   /** Query params; `title` pre-fills the title field (e.g. from a no-results search). */
@@ -19,9 +20,10 @@ type NewSerialPageProps = {
  */
 export default async function NewSerialPage(props: NewSerialPageProps) {
   const { searchParams } = props;
-  const [{ title }, userId] = await Promise.all([
+  const [{ title }, userId, serials] = await Promise.all([
     searchParams,
     isAuthenticated(),
+    fetchAllSerials(),
   ]);
 
   if (!userId) {
@@ -49,5 +51,10 @@ export default async function NewSerialPage(props: NewSerialPageProps) {
     );
   }
 
-  return <NewSerialForm defaultTitle={title} />;
+  const existingSerials = serials.map(({ title, slug, splashArtUrl }) => ({
+    title,
+    slug,
+    splashArtUrl,
+  }));
+  return <NewSerialForm defaultTitle={title} existingSerials={existingSerials} />;
 }
