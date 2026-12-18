@@ -30,7 +30,7 @@ interface MenuProps {
 
 /**
  * Controlled floating menu that renders a panel below the trigger (`children`)
- * when `isOpen`. Calls `onClose` on click-outside. The caller owns all state.
+ * when `isOpen`. Calls `onClose` on click-outside or Escape. The caller owns all state.
  *
  * @example
  * const [open, setOpen] = useState(false);
@@ -65,8 +65,21 @@ function Menu(props: MenuProps) {
         onClose();
       }
     }
+    // Escape closes the panel and returns focus to the trigger so keyboard
+    // users are not stranded on a removed element.
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      onClose();
+      containerRef.current
+        ?.querySelector<HTMLElement>("button, a, [tabindex]")
+        ?.focus();
+    }
     document.addEventListener("mousedown", handleOutsideClick);
-    return () => document.removeEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, [isOpen, onClose]);
 
   return (
@@ -140,8 +153,9 @@ function MenuItem(props: MenuItemProps) {
         <button
           type="button"
           onClick={onClick}
+          aria-expanded={isOpen}
           className={cn(
-            "flex w-full items-center gap-1.5 px-3 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground hover:bg-muted",
+            "flex w-full items-center gap-1.5 px-3 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground hover:bg-muted outline-none focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
             className,
           )}
         >
@@ -161,7 +175,7 @@ function MenuItem(props: MenuItemProps) {
 
   const { selected, className, href, onClick, children, ...rest } = props;
   const itemClass = cn(
-    "flex items-center gap-2 w-full px-3 py-1.5 text-sm font-normal hover:bg-muted cursor-pointer",
+    "flex items-center gap-2 w-full px-3 py-1.5 text-sm font-normal hover:bg-muted cursor-pointer outline-none focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
     selected ? "bg-primary/10 font-medium text-primary" : "text-foreground",
     className,
   );
