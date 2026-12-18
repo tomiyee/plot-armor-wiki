@@ -6,7 +6,7 @@ import {
   getUserProgress,
 } from "@/data/chapters/queries";
 import { isSerialAdmin } from "@/lib/auth-guard";
-import { fetchSerialHomePage, getHomePageChildren } from "@/data/pages/queries";
+import { fetchPageChildPagesAtIdx, fetchSerialHomePage } from "@/data/pages/queries";
 import { ChapterSelector } from "@/components/ChapterSelector";
 import { SerialNavInjector } from "@/components/SerialNavInjector";
 import { SerialTOC } from "@/components/SerialTOC";
@@ -53,17 +53,26 @@ export default async function SerialLayout(props: SerialLayoutProps) {
 
   // Priority (1): authenticated user's DB progress for this serial.
   // Priority (2): cookie/localStorage handled client-side by ChapterSelector.
-  // Navbar "Pages" dropdown: immediate children of the Home page.
-  // Uses the max-idx pattern to get each child's latest relationship state
-  // with no chapter cutoff applied - navigation shows all current children.
-  const [dbChapterId, homePage] = await Promise.all([
+  // Navbar "Pages" dropdown: immediate children of the Home page at the
+  // reader's cutoff. Uses the same query as the serial home body so the two
+  // lists agree and titles introduced after the cutoff are never leaked.
+  const [
+    dbChapterId,
+    homePage,
+    { cutoffIdx, readingChapterId: readingCookieChapterId },
+  ] = await Promise.all([
     userId ? getUserProgress(userId, serial.id) : null,
     fetchSerialHomePage(serial.id),
+    getChapterCutoff(serial.id),
   ]);
   // DB progress wins; otherwise fall back to the cookie mirrored by ChapterSelector.
-  const readingChapterId =
-    dbChapterId ?? (await getChapterCutoff(serial.id)).readingChapterId;
-  const navPages = homePage ? await getHomePageChildren(homePage.id) : [];
+  const readingChapterId = dbChapterId ?? readingCookieChapterId;
+  const childPages = homePage
+    ? await fetchPageChildPagesAtIdx(homePage.id, cutoffIdx)
+    : [];
+  const navPages = childPages
+    .map((p) => ({ id: p.id, name: p.title, slug: p.slug }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 
   const serialNavData: NavbarSerialData = {
     serialSlug,

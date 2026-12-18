@@ -216,6 +216,11 @@ export default async function PageView(props: PageViewProps) {
     title: wikiTitleByPageId.get(r.id) ?? r.name,
   }));
 
+  // The serial home is already the first crumb, so drop it from the parent crumbs.
+  const breadcrumbParents = parentPages.filter(
+    (p) => !activeParentPagesRaw.find((r) => r.id === p.id)?.isHomePage,
+  );
+
   // All pages in the serial with chapter-versioned titles for the "Add parent" dropdown.
   const allSerialPages = rawWikiPages.map((r) => ({
     id: r.id,
@@ -231,10 +236,10 @@ export default async function PageView(props: PageViewProps) {
               <Link href={`/${serialSlug}`} className="hover:underline">
                 {serial.title}
               </Link>
-              {parentPages.length > 0 && (
+              {breadcrumbParents.length > 0 && (
                 <>
                   <span>&gt;</span>
-                  {parentPages.map((parent, i) => (
+                  {breadcrumbParents.map((parent, i) => (
                     <span key={parent.id} className="flex items-center gap-1">
                       {i > 0 && <Text as="span">,</Text>}
                       <Link

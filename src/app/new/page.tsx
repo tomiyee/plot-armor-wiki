@@ -1,10 +1,53 @@
-import NewSerialForm from './NewSerialForm';
+import Link from "next/link";
+import NewSerialForm from "./NewSerialForm";
+import { AccessNotice } from "@/components/AccessNotice";
+import { buttonVariants } from "@/components/ui/Button";
+import { cn } from "@/lib/utils";
+import { isAuthenticated } from "@/lib/auth-guard";
 
-type Props = {
+type NewSerialPageProps = {
+  /** Query params; `title` pre-fills the title field (e.g. from a no-results search). */
   searchParams: Promise<{ title?: string }>;
 };
 
-export default async function NewSerialPage({ searchParams }: Props) {
-  const { title } = await searchParams;
+/**
+ * Create-a-wiki route. `createSerial` requires a session, so signed-out
+ * visitors get a sign-in prompt up front rather than a form that fails on submit.
+ *
+ * @example
+ * // Rendered by Next.js for /new and /new?title=One%20Piece
+ */
+export default async function NewSerialPage(props: NewSerialPageProps) {
+  const { searchParams } = props;
+  const [{ title }, userId] = await Promise.all([
+    searchParams,
+    isAuthenticated(),
+  ]);
+
+  if (!userId) {
+    const callbackUrl = title ? `/new?title=${encodeURIComponent(title)}` : "/new";
+    return (
+      <main className="flex-1 min-h-0 overflow-y-auto">
+        <AccessNotice
+          title="Sign in to create a wiki"
+          description="You need an account to create a wiki. You'll become its first admin."
+          actions={
+            <>
+              <Link
+                href={`/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`}
+                className={cn(buttonVariants())}
+              >
+                Sign in
+              </Link>
+              <Link href="/" className={cn(buttonVariants({ variant: "outline" }))}>
+                Browse wikis
+              </Link>
+            </>
+          }
+        />
+      </main>
+    );
+  }
+
   return <NewSerialForm defaultTitle={title} />;
 }

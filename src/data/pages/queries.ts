@@ -291,7 +291,12 @@ export async function fetchActiveParentPagesAtIdx(
     .as("parent_rel_max_idx_sq");
 
   return db
-    .select({ id: pages.id, name: pages.name, slug: pages.slug })
+    .select({
+      id: pages.id,
+      name: pages.name,
+      slug: pages.slug,
+      isHomePage: pages.isHomePage,
+    })
     .from(pageRelationships)
     .innerJoin(pages, eq(pageRelationships.parentPageId, pages.id))
     .innerJoin(chapters, eq(pageRelationships.chapterId, chapters.id))
@@ -339,45 +344,6 @@ export async function fetchSerialHomePage(
     .where(and(eq(pages.serialId, serialId), eq(pages.isHomePage, true)))
     .limit(1);
   return row ?? null;
-}
-
-/**
- * Returns the active, immediate child pages of `homePageId` with no chapter
- * cutoff applied. Used exclusively by the navbar dropdown, which should show
- * all current top-level categories regardless of the reader's reading position.
- *
- * Applies `PG_INT_MAX` as the cutoff so the max-idx subquery finds the latest
- * relationship revision across all chapters, then filters to `isActive = true`.
- */
-export async function getHomePageChildren(
-  homePageId: number,
-): Promise<PageStub[]> {
-  const relMaxIdxSq = childRelMaxIdxSq(homePageId, PG_INT_MAX);
-
-  return db
-    .select({
-      id: pages.id,
-      name: pages.name,
-      slug: pages.slug,
-    })
-    .from(pageRelationships)
-    .innerJoin(pages, eq(pageRelationships.childPageId, pages.id))
-    .innerJoin(chapters, eq(pageRelationships.chapterId, chapters.id))
-    .innerJoin(
-      relMaxIdxSq,
-      and(
-        eq(pageRelationships.childPageId, relMaxIdxSq.childPageId),
-        eq(chapters.idx, relMaxIdxSq.maxIdx),
-      ),
-    )
-    .where(
-      and(
-        eq(pageRelationships.parentPageId, homePageId),
-        eq(pageRelationships.isActive, true),
-        isNull(pages.deletedAt),
-      ),
-    )
-    .orderBy(asc(pages.name));
 }
 
 /**
@@ -506,13 +472,15 @@ export async function fetchPageChildPagesAtIdx(
     resolveHasChildrenSet(childPageIds, cutoffIdx),
   ]);
 
-  return activeChildPages.map((r) => ({
-    id: r.id,
-    name: r.name,
-    slug: r.slug,
-    title: childTitleMap.get(r.id) ?? r.name,
-    hasChildren: hasChildrenSet.has(r.id),
-  }));
+  return activeChildPages
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      slug: r.slug,
+      title: childTitleMap.get(r.id) ?? r.name,
+      hasChildren: hasChildrenSet.has(r.id),
+    }))
+    .sort((a, b) => a.title.localeCompare(b.title));
 }
 
 /**
