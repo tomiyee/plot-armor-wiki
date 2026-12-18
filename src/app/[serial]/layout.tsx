@@ -56,11 +56,17 @@ export default async function SerialLayout(props: SerialLayoutProps) {
   // Navbar "Pages" dropdown: immediate children of the Home page at the
   // reader's cutoff. Uses the same query as the serial home body so the two
   // lists agree and titles introduced after the cutoff are never leaked.
-  const [dbChapterId, homePage, { cutoffIdx }] = await Promise.all([
+  const [
+    dbChapterId,
+    homePage,
+    { cutoffIdx, readingChapterId: readingCookieChapterId },
+  ] = await Promise.all([
     userId ? getUserProgress(userId, serial.id) : null,
     fetchSerialHomePage(serial.id),
     getChapterCutoff(serial.id),
   ]);
+  // DB progress wins; otherwise fall back to the cookie mirrored by ChapterSelector.
+  const readingChapterId = dbChapterId ?? readingCookieChapterId;
   const childPages = homePage
     ? await fetchPageChildPagesAtIdx(homePage.id, cutoffIdx)
     : [];
@@ -83,6 +89,7 @@ export default async function SerialLayout(props: SerialLayoutProps) {
       volumes={volumeList}
       chaptersByVolume={chaptersByVolume}
       chapterType={serial.chapterType}
+      readingChapterId={readingChapterId}
     />
   );
 
