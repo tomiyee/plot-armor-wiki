@@ -43,11 +43,18 @@ export function UserMenu(props: UserMenuProps) {
       }
       onClose={() => setIsOpen(false)}
     >
-      <Button variant="ghost" size="icon" onClick={() => setIsOpen((v) => !v)}>
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={() => setIsOpen((v) => !v)}
+        aria-label="Account menu"
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
+      >
         {image ? (
           <Image
             src={image}
-            alt={name ?? "User avatar"}
+            alt=""
             width={28}
             height={28}
             className="rounded-full"
