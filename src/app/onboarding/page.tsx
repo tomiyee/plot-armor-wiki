@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { Text } from "@/components/ui/Text";
 import { UsernameForm } from "./UsernameForm";
+import { MainScrollArea } from "@/components/ui/MainScrollArea";
 
 export default async function OnboardingPage() {
   const session = await auth();
@@ -18,7 +19,7 @@ export default async function OnboardingPage() {
   }
 
   return (
-    <main className="flex-1 min-h-0 overflow-y-scroll">
+    <MainScrollArea className="overflow-y-scroll">
       <PageContainer className="max-w-sm">
         <Text variant="h1" className="text-2xl mb-2">
           Welcome to PlotArmor Wiki!
@@ -37,6 +38,6 @@ export default async function OnboardingPage() {
         </Text>
         <UsernameForm />
       </PageContainer>
-    </main>
+    </MainScrollArea>
   );
 }

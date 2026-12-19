@@ -498,7 +498,7 @@ export function PageReadView(props: PageReadViewProps) {
         {(bodyNode || showSuggestButton) && (
           <div className="group mb-6">
             {showSuggestButton && (
-              <div className="flex justify-end mb-1 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+              <div className="flex justify-end mb-1 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
                 <Button
                   variant="ghost"
                   size="icon-sm"
@@ -545,7 +545,7 @@ export function PageReadView(props: PageReadViewProps) {
           <div className="group flex items-center gap-2 mb-3">
             <Text variant="h3">{isHomePage ? "Browse" : "Sub-pages"}</Text>
             {subPagesAdornment && (
-              <span className="opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+              <span className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150">
                 {subPagesAdornment}
               </span>
             )}
