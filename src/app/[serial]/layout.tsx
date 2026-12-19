@@ -13,6 +13,7 @@ import { SerialTOC } from "@/components/SerialTOC";
 import { SerialTOCDrawer } from "@/components/SerialTOCDrawer";
 import { ChapterRow, NavbarSerialData } from "@/types";
 import { auth } from "@/auth";
+import { MainScrollArea } from "@/components/ui/MainScrollArea";
 
 interface SerialLayoutProps {
   /** Route segment children rendered inside the layout. */
@@ -112,7 +113,7 @@ export default async function SerialLayout(props: SerialLayoutProps) {
         tocSlot={<SerialTOCDrawer key="toc-drawer" tocContent={tocContent} />}
         tocContent={tocContent}
       />
-      <div className="flex-1 min-h-0 overflow-y-auto">{children}</div>
+      <MainScrollArea as="div">{children}</MainScrollArea>
     </>
   );
 }

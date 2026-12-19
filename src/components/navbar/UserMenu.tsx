@@ -31,6 +31,7 @@ export function UserMenu(props: UserMenuProps) {
     <Menu
       isOpen={isOpen}
       align="right"
+      aria-label="Account"
       contents={
         <>
           <MenuItem href="/help" onClick={() => setIsOpen(false)}>

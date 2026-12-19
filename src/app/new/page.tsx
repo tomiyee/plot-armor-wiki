@@ -5,6 +5,7 @@ import { buttonVariants } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import { isAuthenticated } from "@/lib/auth-guard";
 import { fetchAllSerials } from "@/data/serials/queries";
+import { MainScrollArea } from "@/components/ui/MainScrollArea";
 
 type NewSerialPageProps = {
   /** Query params; `title` pre-fills the title field (e.g. from a no-results search). */
@@ -29,7 +30,7 @@ export default async function NewSerialPage(props: NewSerialPageProps) {
   if (!userId) {
     const callbackUrl = title ? `/new?title=${encodeURIComponent(title)}` : "/new";
     return (
-      <main className="flex-1 min-h-0 overflow-y-auto">
+      <MainScrollArea>
         <AccessNotice
           title="Sign in to create a wiki"
           description="You need an account to create a wiki. You'll become its first admin."
@@ -47,7 +48,7 @@ export default async function NewSerialPage(props: NewSerialPageProps) {
             </>
           }
         />
-      </main>
+      </MainScrollArea>
     );
   }
 

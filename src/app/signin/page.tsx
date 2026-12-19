@@ -2,6 +2,7 @@ import { isDevLoginEnabled, signIn } from "@/auth";
 import { headers } from "next/headers";
 import { Button } from "@/components/ui/Button";
 import { Text } from "@/components/ui/Text";
+import { MainScrollArea } from "@/components/ui/MainScrollArea";
 
 /**
  * Custom sign-in page replacing the default NextAuth UI.
@@ -32,7 +33,7 @@ export default async function SignInPage({
   const redirectTo = callbackUrl ?? (host ? `${proto}://${host}/` : "/");
 
   return (
-    <div className="flex min-h-0 flex-1 items-center justify-center p-4">
+    <MainScrollArea className="flex items-center justify-center p-4">
       <div className="w-full max-w-sm space-y-6 rounded-xl border border-border bg-card p-8 shadow-sm">
         <div className="space-y-1 text-center">
           <Text variant="h2">Sign in</Text>
@@ -84,6 +85,6 @@ export default async function SignInPage({
           )}
         </div>
       </div>
-    </div>
+    </MainScrollArea>
   );
 }
