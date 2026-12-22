@@ -22,6 +22,7 @@ export function UnauthMenu() {
       isOpen={open}
       onClose={() => setOpen(false)}
       align="right"
+      aria-label="Account"
       contents={
         <div className="py-1 min-w-40">
           <MenuItem href="/help" onClick={() => setOpen(false)}>

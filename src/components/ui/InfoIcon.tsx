@@ -24,7 +24,7 @@ export function InfoIcon(props: InfoIconProps) {
       <button
         type="button"
         aria-label="More info"
-        className="inline-flex items-center text-muted-foreground hover:text-foreground focus:outline-none"
+        className="inline-flex items-center text-muted-foreground hover:text-foreground rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Info size={15} />
       </button>

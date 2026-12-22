@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { isSiteAdmin } from "@/lib/auth-guard";
 import { getAdminDbEnv } from "@/lib/admin-db";
 import { AdminDbToggle } from "./AdminDbToggle";
+import { MainScrollArea } from "@/components/ui/MainScrollArea";
 
 type AdminLayoutProps = {
   /** Admin tool page. */
@@ -18,9 +19,9 @@ export default async function AdminLayout(props: AdminLayoutProps) {
   const { children } = props;
   if (!(await isSiteAdmin())) notFound();
   return (
-    <main className="flex-1 min-h-0 overflow-y-scroll">
+    <MainScrollArea className="overflow-y-scroll">
       <AdminDbToggle env={await getAdminDbEnv()} />
       {children}
-    </main>
+    </MainScrollArea>
   );
 }

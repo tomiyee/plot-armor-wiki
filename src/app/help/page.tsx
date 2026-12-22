@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { Text } from "@/components/ui/Text";
+import { MainScrollArea } from "@/components/ui/MainScrollArea";
 
 /**
  * Static server-rendered documentation page for PlotArmor Wiki.
@@ -9,7 +10,7 @@ import { Text } from "@/components/ui/Text";
  */
 export default function HelpPage() {
   return (
-    <main className="flex-1 min-h-0 overflow-y-scroll">
+    <MainScrollArea className="overflow-y-scroll">
       <PageContainer className="max-w-2xl py-12 flex flex-col gap-10">
         {/* Page header */}
         <div>
@@ -475,6 +476,6 @@ export default function HelpPage() {
           </div>
         </section>
       </PageContainer>
-    </main>
+    </MainScrollArea>
   );
 }

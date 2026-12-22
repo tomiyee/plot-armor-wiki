@@ -1,0 +1,29 @@
+import Link from "next/link";
+import { PageContainer } from "@/components/ui/PageContainer";
+import { Text } from "@/components/ui/Text";
+import { buttonVariants } from "@/components/ui/Button";
+import { BackButton } from "@/app/BackButton";
+
+/**
+ * 404 for `notFound()` calls inside `/admin` pages. Unlike the root
+ * `not-found.tsx`, it does not render `MainScrollArea`: the admin layout
+ * already provides the `<main id="main-content">` landmark, so nesting a
+ * second one would duplicate the landmark and the skip-link target.
+ */
+export default function AdminNotFound() {
+  return (
+    <PageContainer className="flex flex-col items-center justify-center gap-6 py-24 text-center">
+      <Text variant="h1">404 — Page Not Found</Text>
+      <Text muted>
+        The page you&apos;re looking for doesn&apos;t exist, was moved, or the
+        link may be broken.
+      </Text>
+      <div className="flex gap-3">
+        <BackButton>Go back</BackButton>
+        <Link href="/" className={buttonVariants({ variant: "outline" })}>
+          Go home
+        </Link>
+      </div>
+    </PageContainer>
+  );
+}

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ChevronDownIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useEffect, useRef } from "react";
+import type { FocusEvent } from "react";
 
 // ---------------------------------------------------------------------------
 // Menu
@@ -12,7 +13,7 @@ import { useEffect, useRef } from "react";
 interface MenuProps {
   /** Whether the dropdown panel is visible. */
   isOpen: boolean;
-  /** Called when a click-outside event is detected. */
+  /** Called on click-outside, Escape, or when focus leaves the menu. */
   onClose: () => void;
   /** Panel contents rendered below the trigger when open. */
   contents: React.ReactNode;
@@ -22,7 +23,7 @@ interface MenuProps {
   align?: "left" | "right";
   /** Extra classes merged onto the dropdown panel. */
   panelClassName?: string;
-  /** ARIA role for the panel div (default: `"listbox"`). */
+  /** ARIA role for the panel div (default: `"menu"`). */
   role?: string;
   /** Accessible label for the panel element. */
   "aria-label"?: string;
@@ -30,7 +31,8 @@ interface MenuProps {
 
 /**
  * Controlled floating menu that renders a panel below the trigger (`children`)
- * when `isOpen`. Calls `onClose` on click-outside. The caller owns all state.
+ * when `isOpen`. Calls `onClose` on click-outside, Escape,
+ * or when focus leaves. The caller owns all state.
  *
  * @example
  * const [open, setOpen] = useState(false);
@@ -50,7 +52,7 @@ function Menu(props: MenuProps) {
     children,
     align = "left",
     panelClassName,
-    role = "listbox",
+    role = "menu",
     "aria-label": ariaLabel,
   } = props;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -65,12 +67,41 @@ function Menu(props: MenuProps) {
         onClose();
       }
     }
+    // Focus returns to the trigger only when it was inside the menu, so Escape
+    // pressed in another control never moves the user's place in the page.
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const container = containerRef.current;
+      const hadFocus = container?.contains(document.activeElement);
+      onClose();
+      if (hadFocus) {
+        container
+          ?.querySelector<HTMLElement>("button, a, [tabindex]")
+          ?.focus();
+      }
+    }
     document.addEventListener("mousedown", handleOutsideClick);
-    return () => document.removeEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, [isOpen, onClose]);
 
+  // Close when focus moves elsewhere (e.g. tabbing past the last item). A null
+  // relatedTarget means focus left for nothing focusable or the window blurred.
+  function handleBlur(e: FocusEvent<HTMLDivElement>) {
+    if (
+      isOpen &&
+      e.relatedTarget &&
+      !e.currentTarget.contains(e.relatedTarget)
+    ) {
+      onClose();
+    }
+  }
+
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="relative" onBlur={handleBlur}>
       {children}
       {isOpen && (
         <div
@@ -140,8 +171,9 @@ function MenuItem(props: MenuItemProps) {
         <button
           type="button"
           onClick={onClick}
+          aria-expanded={isOpen}
           className={cn(
-            "flex w-full items-center gap-1.5 px-3 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground hover:bg-muted",
+            "flex w-full items-center gap-1.5 px-3 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground hover:bg-muted outline-none focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
             className,
           )}
         >
@@ -161,7 +193,7 @@ function MenuItem(props: MenuItemProps) {
 
   const { selected, className, href, onClick, children, ...rest } = props;
   const itemClass = cn(
-    "flex items-center gap-2 w-full px-3 py-1.5 text-sm font-normal hover:bg-muted cursor-pointer",
+    "flex items-center gap-2 w-full px-3 py-1.5 text-sm font-normal hover:bg-muted cursor-pointer outline-none focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
     selected ? "bg-primary/10 font-medium text-primary" : "text-foreground",
     className,
   );
@@ -169,6 +201,7 @@ function MenuItem(props: MenuItemProps) {
     return (
       <Link
         href={href}
+        role="menuitem"
         className={itemClass}
         onClick={onClick ? () => onClick({} as never) : undefined}
       >
@@ -179,8 +212,8 @@ function MenuItem(props: MenuItemProps) {
   return (
     <button
       type="button"
-      role="option"
-      aria-selected={selected}
+      role={selected === undefined ? "menuitem" : "menuitemradio"}
+      aria-checked={selected}
       className={itemClass}
       onClick={onClick}
       {...rest}

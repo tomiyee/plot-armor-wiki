@@ -23,6 +23,7 @@ import {
   type ExistingSerialStub,
 } from "./SimilarWikisNotice";
 import { WikiLinkMDEditor } from "@/components/MDEditor/index";
+import { MainScrollArea } from "@/components/ui/MainScrollArea";
 
 type NewSerialFormProps = {
   /** Pre-filled title value, e.g. from a search-to-create redirect. When non-empty the input is focused automatically. */
@@ -92,7 +93,7 @@ export default function NewSerialForm(props: NewSerialFormProps) {
   }
 
   return (
-    <main className="flex-1 min-h-0 overflow-y-scroll">
+    <MainScrollArea className="overflow-y-scroll">
       <PageContainer className="max-w-3xl py-10">
         <Box className="mb-8 items-start gap-4">
           <Box className="size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -263,6 +264,6 @@ export default function NewSerialForm(props: NewSerialFormProps) {
           </Box>
         </form>
       </PageContainer>
-    </main>
+    </MainScrollArea>
   );
 }
