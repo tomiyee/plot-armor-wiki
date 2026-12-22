@@ -481,16 +481,20 @@ export function PageReadView(props: PageReadViewProps) {
             )}
 
             {infoboxContent && (
-              <RefAwareMarkdown
-                sectionKey="infobox"
-                markdown={infoboxContent}
-                sm
-                hideRefList
-                serialSlug={serialSlug}
-                pageTitles={pageTitles}
-                chapterType={chapterType}
-                wikiChapters={wikiChapters}
-              />
+              // Infobox fields are authored as a bold-only label paragraph
+              // followed by a value paragraph; pair them visually.
+              <div className="[&_p]:mb-1 [&_p:has(>strong:only-child)]:mt-3 [&_p:has(>strong:only-child)]:mb-0.5 [&_p:has(>strong:only-child)]:text-xs [&_p:has(>strong:only-child)]:uppercase [&_p:has(>strong:only-child)]:tracking-wide [&_p:has(>strong:only-child)]:text-muted-foreground [&>div>p:first-child]:mt-0">
+                <RefAwareMarkdown
+                  sectionKey="infobox"
+                  markdown={infoboxContent}
+                  sm
+                  hideRefList
+                  serialSlug={serialSlug}
+                  pageTitles={pageTitles}
+                  chapterType={chapterType}
+                  wikiChapters={wikiChapters}
+                />
+              </div>
             )}
           </aside>
         )}
