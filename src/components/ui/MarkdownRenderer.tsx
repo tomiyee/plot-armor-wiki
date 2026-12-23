@@ -71,7 +71,10 @@ const COMPONENTS: Components = {
     </Text>
   ),
   h2: ({ children }) => (
-    <Text variant="h2" className="mt-5 mb-3 text-base">
+    <Text
+      variant="h2"
+      className="mt-8 mb-3 pb-1 text-lg border-b border-border overflow-hidden first:mt-0"
+    >
       {children}
     </Text>
   ),
