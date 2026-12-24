@@ -159,6 +159,32 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* Slim rounded scrollbars with no track or arrows. The transparent border
+     insets the thumb while leaving a wider area to grab. */
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-track,
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 9999px;
+    background-color: color-mix(in srgb, var(--muted-foreground) 45%, transparent);
+    background-clip: padding-box;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--muted-foreground) 75%, transparent);
+  }
+  /* Firefox only: in Chrome these properties would disable the rules above. */
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--muted-foreground) 45%, transparent) transparent;
+    }
+  }
   body {
     @apply bg-background text-foreground;
   }
