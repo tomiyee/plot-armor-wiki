@@ -94,6 +94,7 @@ export function SerialTOCSidebar(props: SerialTOCSidebarProps) {
         chaptersByVolume={chaptersByVolume}
         chapterType={chapterType}
         readingChapterId={readingChapterId}
+        fillHeight
       />
     </div>
   );
