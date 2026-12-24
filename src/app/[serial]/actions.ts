@@ -47,30 +47,32 @@ export async function deleteChapter(serialId: number, formData: FormData) {
   if (isNaN(chapterId)) throw new Error("Invalid chapter ID");
   await requireChaptersInSerial(serialId, [chapterId]);
 
-  const [target] = await db
-    .select({ idx: chapters.idx })
-    .from(chapters)
-    .where(eq(chapters.id, chapterId));
+  await db.transaction(async (tx) => {
+    const [target] = await tx
+      .select({ idx: chapters.idx })
+      .from(chapters)
+      .where(eq(chapters.id, chapterId));
 
-  await db.delete(chapters).where(eq(chapters.id, chapterId));
+    await tx.delete(chapters).where(eq(chapters.id, chapterId));
 
-  const toShift = await db
-    .select({ id: chapters.id })
-    .from(chapters)
-    .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
-    .where(and(eq(volumes.serialId, serialId), gt(chapters.idx, target.idx)));
+    const toShift = await tx
+      .select({ id: chapters.id })
+      .from(chapters)
+      .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
+      .where(and(eq(volumes.serialId, serialId), gt(chapters.idx, target.idx)));
 
-  if (toShift.length > 0) {
-    await db
-      .update(chapters)
-      .set({ idx: sql`${chapters.idx} - 1` })
-      .where(
-        inArray(
-          chapters.id,
-          toShift.map((c) => c.id),
-        ),
-      );
-  }
+    if (toShift.length > 0) {
+      await tx
+        .update(chapters)
+        .set({ idx: sql`${chapters.idx} - 1` })
+        .where(
+          inArray(
+            chapters.id,
+            toShift.map((c) => c.id),
+          ),
+        );
+    }
+  });
 }
 
 export async function deleteVolume(serialId: number, formData: FormData) {
@@ -83,37 +85,39 @@ export async function deleteVolume(serialId: number, formData: FormData) {
   if (isNaN(volumeId)) throw new Error("Invalid volume ID");
   await requireVolumesInSerial(serialId, [volumeId]);
 
-  const volumeChapters = await db
-    .select({ id: chapters.id, idx: chapters.idx })
-    .from(chapters)
-    .where(eq(chapters.volumeId, volumeId));
-
-  const count = volumeChapters.length;
-  const minIdx =
-    count > 0 ? Math.min(...volumeChapters.map((c) => c.idx)) : null;
-
-  await db.delete(chapters).where(eq(chapters.volumeId, volumeId));
-  await db.delete(volumes).where(eq(volumes.id, volumeId));
-
-  if (count > 0 && minIdx !== null) {
-    const toShift = await db
-      .select({ id: chapters.id })
+  await db.transaction(async (tx) => {
+    const volumeChapters = await tx
+      .select({ id: chapters.id, idx: chapters.idx })
       .from(chapters)
-      .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
-      .where(and(eq(volumes.serialId, serialId), gte(chapters.idx, minIdx)));
+      .where(eq(chapters.volumeId, volumeId));
 
-    if (toShift.length > 0) {
-      await db
-        .update(chapters)
-        .set({ idx: sql`${chapters.idx} - ${count}` })
-        .where(
-          inArray(
-            chapters.id,
-            toShift.map((c) => c.id),
-          ),
-        );
+    const count = volumeChapters.length;
+    const minIdx =
+      count > 0 ? Math.min(...volumeChapters.map((c) => c.idx)) : null;
+
+    await tx.delete(chapters).where(eq(chapters.volumeId, volumeId));
+    await tx.delete(volumes).where(eq(volumes.id, volumeId));
+
+    if (count > 0 && minIdx !== null) {
+      const toShift = await tx
+        .select({ id: chapters.id })
+        .from(chapters)
+        .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
+        .where(and(eq(volumes.serialId, serialId), gte(chapters.idx, minIdx)));
+
+      if (toShift.length > 0) {
+        await tx
+          .update(chapters)
+          .set({ idx: sql`${chapters.idx} - ${count}` })
+          .where(
+            inArray(
+              chapters.id,
+              toShift.map((c) => c.id),
+            ),
+          );
+      }
     }
-  }
+  });
 }
 
 export async function addVolume(serialId: number, formData: FormData) {
@@ -421,76 +425,78 @@ export async function addChapter(serialId: number, formData: FormData) {
   if (isNaN(volumeId)) throw new Error("Invalid volume");
   await requireVolumesInSerial(serialId, [volumeId]);
 
-  const [targetVolume] = await db
-    .select({ idx: volumes.idx })
-    .from(volumes)
-    .where(eq(volumes.id, volumeId));
+  await db.transaction(async (tx) => {
+    const [targetVolume] = await tx
+      .select({ idx: volumes.idx })
+      .from(volumes)
+      .where(eq(volumes.id, volumeId));
 
-  const [{ insertAfterIdx }] = await db
-    .select({ insertAfterIdx: max(chapters.idx) })
-    .from(chapters)
-    .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
-    .where(
-      and(eq(volumes.serialId, serialId), lte(volumes.idx, targetVolume.idx)),
-    );
-
-  const newIdx = (insertAfterIdx ?? 0) + 1;
-
-  const toShift = await db
-    .select({ id: chapters.id })
-    .from(chapters)
-    .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
-    .where(and(eq(volumes.serialId, serialId), gte(chapters.idx, newIdx)));
-
-  if (toShift.length > 0) {
-    await db
-      .update(chapters)
-      .set({ idx: sql`${chapters.idx} + 1` })
+    const [{ insertAfterIdx }] = await tx
+      .select({ insertAfterIdx: max(chapters.idx) })
+      .from(chapters)
+      .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
       .where(
-        inArray(
-          chapters.id,
-          toShift.map((c) => c.id),
-        ),
+        and(eq(volumes.serialId, serialId), lte(volumes.idx, targetVolume.idx)),
       );
-  }
 
-  // Check whether this is the first chapter for the serial before inserting.
-  const [{ existingCount }] = await db
-    .select({ existingCount: count(chapters.id) })
-    .from(chapters)
-    .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
-    .where(eq(volumes.serialId, serialId));
+    const newIdx = (insertAfterIdx ?? 0) + 1;
 
-  const isFirstChapter = existingCount === 0;
+    const toShift = await tx
+      .select({ id: chapters.id })
+      .from(chapters)
+      .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
+      .where(and(eq(volumes.serialId, serialId), gte(chapters.idx, newIdx)));
 
-  const [newChapter] = await db
-    .insert(chapters)
-    .values({
-      volumeId,
-      displayName: displayName.trim(),
-      idx: newIdx,
-    })
-    .returning({ id: chapters.id });
-
-  // When the first chapter is added, create a pageTitles entry for the home
-  // page so it participates in temporal name tracking from this chapter onward.
-  if (isFirstChapter) {
-    const [homePage] = await db
-      .select({ id: pages.id })
-      .from(pages)
-      .where(and(eq(pages.serialId, serialId), eq(pages.isHomePage, true)));
-
-    if (homePage) {
-      await db
-        .insert(pageTitles)
-        .values({
-          pageId: homePage.id,
-          chapterId: newChapter.id,
-          title: "Home",
-        })
-        .onConflictDoNothing();
+    if (toShift.length > 0) {
+      await tx
+        .update(chapters)
+        .set({ idx: sql`${chapters.idx} + 1` })
+        .where(
+          inArray(
+            chapters.id,
+            toShift.map((c) => c.id),
+          ),
+        );
     }
-  }
+
+    // Check whether this is the first chapter for the serial before inserting.
+    const [{ existingCount }] = await tx
+      .select({ existingCount: count(chapters.id) })
+      .from(chapters)
+      .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
+      .where(eq(volumes.serialId, serialId));
+
+    const isFirstChapter = existingCount === 0;
+
+    const [newChapter] = await tx
+      .insert(chapters)
+      .values({
+        volumeId,
+        displayName: displayName.trim(),
+        idx: newIdx,
+      })
+      .returning({ id: chapters.id });
+
+    // When the first chapter is added, create a pageTitles entry for the home
+    // page so it participates in temporal name tracking from this chapter onward.
+    if (isFirstChapter) {
+      const [homePage] = await tx
+        .select({ id: pages.id })
+        .from(pages)
+        .where(and(eq(pages.serialId, serialId), eq(pages.isHomePage, true)));
+
+      if (homePage) {
+        await tx
+          .insert(pageTitles)
+          .values({
+            pageId: homePage.id,
+            chapterId: newChapter.id,
+            title: "Home",
+          })
+          .onConflictDoNothing();
+      }
+    }
+  });
 }
 
 // ── Bulk TOC apply ────────────────────────────────────────────────────────────
