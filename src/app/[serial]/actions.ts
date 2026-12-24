@@ -30,7 +30,11 @@ import {
 } from "drizzle-orm";
 import { parseChapterType, parseVolumeType } from "@/lib/serial-types";
 import { titleToSlug } from "@/lib/slug";
-import { requireSerialAdmin } from "@/lib/auth-guard";
+import {
+  requireChaptersInSerial,
+  requireSerialAdmin,
+  requireVolumesInSerial,
+} from "@/lib/auth-guard";
 import { auth } from "@/auth";
 
 export async function deleteChapter(serialId: number, formData: FormData) {
@@ -41,6 +45,7 @@ export async function deleteChapter(serialId: number, formData: FormData) {
 
   const chapterId = parseInt(chapterIdRaw, 10);
   if (isNaN(chapterId)) throw new Error("Invalid chapter ID");
+  await requireChaptersInSerial(serialId, [chapterId]);
 
   const [target] = await db
     .select({ idx: chapters.idx })
@@ -76,6 +81,7 @@ export async function deleteVolume(serialId: number, formData: FormData) {
 
   const volumeId = parseInt(volumeIdRaw, 10);
   if (isNaN(volumeId)) throw new Error("Invalid volume ID");
+  await requireVolumesInSerial(serialId, [volumeId]);
 
   const volumeChapters = await db
     .select({ id: chapters.id, idx: chapters.idx })
@@ -149,6 +155,7 @@ export async function renameVolume(serialId: number, formData: FormData) {
 
   const volumeId = parseInt(volumeIdRaw, 10);
   if (isNaN(volumeId)) throw new Error("Invalid volume ID");
+  await requireVolumesInSerial(serialId, [volumeId]);
 
   await db
     .update(volumes)
@@ -172,6 +179,7 @@ export async function renameChapter(serialId: number, formData: FormData) {
 
   const chapterId = parseInt(chapterIdRaw, 10);
   if (isNaN(chapterId)) throw new Error("Invalid chapter ID");
+  await requireChaptersInSerial(serialId, [chapterId]);
 
   await db
     .update(chapters)
@@ -202,6 +210,7 @@ export async function reorderVolumes(
 ) {
   await requireSerialAdmin(serialId);
   if (orderedVolumeIds.length === 0) return;
+  await requireVolumesInSerial(serialId, orderedVolumeIds);
 
   await db.transaction(async (tx) => {
     for (let i = 0; i < orderedVolumeIds.length; i++) {
@@ -253,6 +262,8 @@ export async function reorderChapters(
 ) {
   await requireSerialAdmin(serialId);
   if (orderedChapterIds.length === 0) return;
+  await requireVolumesInSerial(serialId, [volumeId]);
+  await requireChaptersInSerial(serialId, orderedChapterIds);
 
   await db.transaction(async (tx) => {
     const [targetVolume] = await tx
@@ -325,16 +336,15 @@ export async function reorderAllChapters(
   await requireSerialAdmin(serialId);
   if (volumeOrder.length === 0) return;
 
-  const serialVolumes = await db
-    .select({ id: volumes.id })
-    .from(volumes)
-    .where(eq(volumes.serialId, serialId));
-  const validVolumeIds = new Set(serialVolumes.map((v) => v.id));
+  await requireVolumesInSerial(serialId, volumeOrder);
+  await requireChaptersInSerial(
+    serialId,
+    volumeOrder.flatMap((volumeId) => chaptersByVolumeId[volumeId] ?? []),
+  );
 
   await db.transaction(async (tx) => {
     let idx = 0;
     for (const volumeId of volumeOrder) {
-      if (!validVolumeIds.has(volumeId)) continue;
       for (const chapterId of chaptersByVolumeId[volumeId] ?? []) {
         idx++;
         await tx
@@ -409,6 +419,7 @@ export async function addChapter(serialId: number, formData: FormData) {
 
   const volumeId = parseInt(volumeIdRaw, 10);
   if (isNaN(volumeId)) throw new Error("Invalid volume");
+  await requireVolumesInSerial(serialId, [volumeId]);
 
   const [targetVolume] = await db
     .select({ idx: volumes.idx })
@@ -555,6 +566,10 @@ export async function bulkApplyToc(
       if (ch.id !== null) payloadChapterIds.add(ch.id);
     }
   }
+
+  // Null IDs are new rows; every other ID must already be in this serial.
+  await requireVolumesInSerial(serialId, [...payloadVolumeIds]);
+  await requireChaptersInSerial(serialId, [...payloadChapterIds]);
 
   const missingVolumeIds = [...existingVolumeIds].filter(
     (id) => !payloadVolumeIds.has(id),
