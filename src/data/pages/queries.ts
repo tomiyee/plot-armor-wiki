@@ -1,5 +1,4 @@
 import { db } from "@/db/index";
-import type { Db } from "@/db/index";
 import {
   chapters,
   pages,
@@ -12,7 +11,6 @@ import {
 import {
   and,
   asc,
-  count,
   desc,
   eq,
   ilike,
@@ -379,11 +377,10 @@ export async function fetchDeletedPages(
 export async function fetchPageContentAtIdx(
   pageId: number,
   cutoffIdx: number,
-  executor: Db = db,
 ): Promise<PageContentAtIdx> {
   const maxIdxSq = pageContentMaxIdxSq(pageId, cutoffIdx);
 
-  const [row] = await executor
+  const [row] = await db
     .select({ content: pageContentRevisions.content, chapterIdx: chapters.idx })
     .from(pageContentRevisions)
     .innerJoin(chapters, eq(pageContentRevisions.chapterId, chapters.id))
@@ -407,11 +404,10 @@ export async function fetchPageContentAtIdx(
 export async function fetchPageInfoboxAtIdx(
   pageId: number,
   cutoffIdx: number,
-  executor: Db = db,
 ): Promise<PageInfoboxAtIdx> {
   const maxIdxSq = pageInfoboxMaxIdxSq(pageId, cutoffIdx);
 
-  const [row] = await executor
+  const [row] = await db
     .select({
       content: pageInfoboxContentRevisions.content,
       imageUrl: pageInfoboxContentRevisions.imageUrl,
@@ -674,9 +670,8 @@ export async function fetchAllSerialPageStubs(
  */
 export async function getSerialPages(
   serialId: number,
-  executor: Db = db,
 ): Promise<SerialPageStub[]> {
-  return executor
+  return db
     .select({
       id: pages.id,
       name: pages.name,
@@ -765,18 +760,4 @@ export async function fetchSerialPageTitlesAtIdx(
       ),
     )
     .orderBy(asc(pageTitles.pageId), asc(chapters.idx));
-}
-
-/**
- * Counts page body revisions stamped exactly at `chapterId`. The ingest export
- * uses it to warn that manual edits already exist at the target chapter.
- */
-export async function countPageContentRevisionsAtChapter(
-  chapterId: number,
-): Promise<number> {
-  const [row] = await db
-    .select({ n: count() })
-    .from(pageContentRevisions)
-    .where(eq(pageContentRevisions.chapterId, chapterId));
-  return row?.n ?? 0;
 }
