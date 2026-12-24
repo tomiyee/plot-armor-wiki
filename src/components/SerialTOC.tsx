@@ -30,6 +30,12 @@ type SerialTOCProps = {
    * @default null
    */
   readingChapterId?: number | null;
+  /**
+   * Fill a flex-column parent and scroll the volume list beneath a fixed search
+   * input. Leave off where an ancestor already scrolls (dialog, mobile drawer).
+   * @default false
+   */
+  fillHeight?: boolean;
 };
 
 /**
@@ -55,6 +61,7 @@ export function SerialTOC(props: SerialTOCProps) {
     chaptersByVolume,
     chapterType,
     readingChapterId = null,
+    fillHeight = false,
   } = props;
 
   const [volCollapsed, setVolCollapsed] = usePersistedStore<
@@ -141,59 +148,70 @@ export function SerialTOC(props: SerialTOCProps) {
   }
 
   return (
-    <nav aria-label="Table of contents">
+    <nav
+      aria-label="Table of contents"
+      className={cn(fillHeight && "flex min-h-0 flex-1 flex-col")}
+    >
       <Input
         placeholder={`Search ${chapterType.toLowerCase()}s…`}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        className="mb-2 h-7 text-sm"
+        className="mb-2 h-7 shrink-0 text-sm"
       />
-      {filteredVolumes.length === 0 ? (
-        <Text muted className="text-sm px-2">
-          No {chapterType.toLowerCase()}s match &ldquo;{query}&rdquo;
-        </Text>
-      ) : (
-        <Accordion
-          value={openIds}
-          onValueChange={normalizedQuery ? undefined : handleValueChange}
-          multiple
-          className="gap-0"
-        >
-          {filteredVolumes.map((volume) => (
-            <AccordionItem
-              key={volume.id}
-              value={volume.id}
-              className="border-none"
-            >
-              <AccordionTrigger className="border-none text-xs font-semibold uppercase tracking-wider text-muted-foreground py-1 hover:no-underline hover:text-foreground bg-transparent hover:bg-transparent rounded-none">
-                {volume.displayName}
-              </AccordionTrigger>
-              <AccordionContent className="[&_a]:no-underline [&_a]:hover:text-foreground pb-0">
-                <ul className="space-y-0.5 mb-2">
-                  {getChapters(volume.id).map((chapter) => {
-                    const isCurrent = chapter.id === readingChapterId;
-                    return (
-                      <li key={chapter.id}>
-                        <Link
-                          ref={isCurrent ? currentChapterRef : undefined}
-                          href={`/${serialSlug}/chapter/${chapter.idx}`}
-                          aria-current={isCurrent ? "location" : undefined}
-                          className={cn(
-                            "block rounded px-2 py-1 text-sm text-foreground/80 hover:bg-muted hover:text-foreground transition-colors",
-                            isCurrent && "bg-muted font-medium text-foreground",
-                          )}
-                        >
-                          {chapter.displayName}
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </AccordionContent>
-            </AccordionItem>
-          ))}
-        </Accordion>
-      )}
+      <div
+        className={cn(
+          // Negative margin puts the scrollbar at the card's edge, clear of the rows.
+          fillHeight &&
+            "-mx-3 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3",
+        )}
+      >
+        {filteredVolumes.length === 0 ? (
+          <Text muted className="text-sm px-2">
+            No {chapterType.toLowerCase()}s match &ldquo;{query}&rdquo;
+          </Text>
+        ) : (
+          <Accordion
+            value={openIds}
+            onValueChange={normalizedQuery ? undefined : handleValueChange}
+            multiple
+            className="gap-0"
+          >
+            {filteredVolumes.map((volume) => (
+              <AccordionItem
+                key={volume.id}
+                value={volume.id}
+                className="border-none"
+              >
+                <AccordionTrigger className="border-none text-xs font-semibold uppercase tracking-wider text-muted-foreground py-1 hover:no-underline hover:text-foreground bg-transparent hover:bg-transparent rounded-none">
+                  {volume.displayName}
+                </AccordionTrigger>
+                <AccordionContent className="[&_a]:no-underline [&_a]:hover:text-foreground pb-0">
+                  <ul className="space-y-0.5 mb-2">
+                    {getChapters(volume.id).map((chapter) => {
+                      const isCurrent = chapter.id === readingChapterId;
+                      return (
+                        <li key={chapter.id}>
+                          <Link
+                            ref={isCurrent ? currentChapterRef : undefined}
+                            href={`/${serialSlug}/chapter/${chapter.idx}`}
+                            aria-current={isCurrent ? "location" : undefined}
+                            className={cn(
+                              "block rounded px-2 py-1 text-sm text-foreground/80 hover:bg-muted hover:text-foreground transition-colors",
+                              isCurrent && "bg-muted font-medium text-foreground",
+                            )}
+                          >
+                            {chapter.displayName}
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
+        )}
+      </div>
     </nav>
   );
 }

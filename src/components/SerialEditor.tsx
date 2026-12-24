@@ -68,7 +68,7 @@ interface PendingDelete {
   name: string;
 }
 
-interface SerialEditorProps {
+export interface SerialEditorProps {
   serialId: number;
   volumes: Volume[];
   chaptersByVolume: Record<number, Chapter[]>;

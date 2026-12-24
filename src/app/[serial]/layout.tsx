@@ -13,6 +13,7 @@ import { SerialTOC } from "@/components/SerialTOC";
 import { SerialTOCDrawer } from "@/components/SerialTOCDrawer";
 import { ChapterRow, NavbarSerialData } from "@/types";
 import { auth } from "@/auth";
+import { SerialTOCSidebar } from "@/components/SerialTOCSidebar";
 import { MainScrollArea } from "@/components/ui/MainScrollArea";
 
 interface SerialLayoutProps {
@@ -48,9 +49,13 @@ export default async function SerialLayout(props: SerialLayoutProps) {
     isSerialAdmin(serial.id),
   ]);
 
-  const chaptersByVolume: Partial<Record<number, ChapterRow[]>> = {
-    ...Object.groupBy(chapterList, (c) => c.volumeId),
-  };
+  // Every volume gets an entry (even empty ones), as SerialEditor's prop type expects.
+  const chaptersByVolume: Record<number, ChapterRow[]> = Object.fromEntries(
+    volumeList.map((v) => [v.id, []]),
+  );
+  for (const c of chapterList) {
+    chaptersByVolume[c.volumeId]?.push(c);
+  }
 
   // Priority (1): authenticated user's DB progress for this serial.
   // Priority (2): cookie/localStorage handled client-side by ChapterSelector.
@@ -113,7 +118,26 @@ export default async function SerialLayout(props: SerialLayoutProps) {
         tocSlot={<SerialTOCDrawer key="toc-drawer" tocContent={tocContent} />}
         tocContent={tocContent}
       />
-      <MainScrollArea as="div">{children}</MainScrollArea>
+      {/* The scroll container is itself the flex row so the sidebar's `h-full`
+          resolves to the visible height, whatever sits above it (navbar, preview
+          banner). A viewport calc would overshoot and make short pages scroll. */}
+      <MainScrollArea as="div" className="flex items-start justify-center">
+        <aside className="sticky top-0 hidden h-full w-(--toc-sidebar-width) shrink-0 py-6 pl-4 md:block">
+          <SerialTOCSidebar
+            serialId={serial.id}
+            serialSlug={serialSlug}
+            volumes={volumeList}
+            chaptersByVolume={chaptersByVolume}
+            chapterType={serial.chapterType}
+            volumeType={serial.volumeType}
+            readingChapterId={readingChapterId}
+            isAdmin={adminStatus}
+          />
+        </aside>
+        <div className="min-h-full min-w-0 flex-1 md:max-w-[calc(var(--content-width)-var(--toc-sidebar-width))]">
+          {children}
+        </div>
+      </MainScrollArea>
     </>
   );
 }

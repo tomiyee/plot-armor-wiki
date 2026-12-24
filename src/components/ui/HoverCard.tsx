@@ -4,7 +4,7 @@ import { PreviewCard as PreviewCardPrimitive } from "@base-ui/react/preview-card
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/** Matches `--navbar-height` in globals.css. */
+/** Rendered navbar height: min-h-13.5 (3.375rem = 54px). */
 const NAVBAR_HEIGHT_PX = 54;
 
 interface HoverCardProps {
