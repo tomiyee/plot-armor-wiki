@@ -88,7 +88,7 @@ export function WritingAsOfBanner(props: WritingAsOfBannerProps) {
               as="span"
               className="shrink-0 text-sm font-medium text-accent-foreground"
             >
-              Writing as of:
+              Content version as of:
             </Text>
             <Select<number>
               id="writing-as-of-chapter"

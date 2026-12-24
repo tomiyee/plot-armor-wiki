@@ -1,11 +1,12 @@
 import { notFound } from "next/navigation";
 import { getSerialBySlug } from "@/data/serials/queries";
 import {
+  getChapterCutoff,
   getSerialVolumesAndChapters,
   getUserProgress,
 } from "@/data/chapters/queries";
 import { isSerialAdmin } from "@/lib/auth-guard";
-import { fetchSerialHomePage, getHomePageChildren } from "@/data/pages/queries";
+import { fetchPageChildPagesAtIdx, fetchSerialHomePage } from "@/data/pages/queries";
 import { ChapterSelector } from "@/components/ChapterSelector";
 import { SerialNavInjector } from "@/components/SerialNavInjector";
 import { SerialTOC } from "@/components/SerialTOC";
@@ -13,6 +14,7 @@ import { SerialTOCDrawer } from "@/components/SerialTOCDrawer";
 import { ChapterRow, NavbarSerialData } from "@/types";
 import { auth } from "@/auth";
 import { SerialTOCSidebar } from "@/components/SerialTOCSidebar";
+import { MainScrollArea } from "@/components/ui/MainScrollArea";
 
 interface SerialLayoutProps {
   /** Route segment children rendered inside the layout. */
@@ -57,14 +59,26 @@ export default async function SerialLayout(props: SerialLayoutProps) {
 
   // Priority (1): authenticated user's DB progress for this serial.
   // Priority (2): cookie/localStorage handled client-side by ChapterSelector.
-  // Navbar "Pages" dropdown: immediate children of the Home page.
-  // Uses the max-idx pattern to get each child's latest relationship state
-  // with no chapter cutoff applied - navigation shows all current children.
-  const [dbChapterId, homePage] = await Promise.all([
+  // Navbar "Pages" dropdown: immediate children of the Home page at the
+  // reader's cutoff. Uses the same query as the serial home body so the two
+  // lists agree and titles introduced after the cutoff are never leaked.
+  const [
+    dbChapterId,
+    homePage,
+    { cutoffIdx, readingChapterId: readingCookieChapterId },
+  ] = await Promise.all([
     userId ? getUserProgress(userId, serial.id) : null,
     fetchSerialHomePage(serial.id),
+    getChapterCutoff(serial.id),
   ]);
-  const navPages = homePage ? await getHomePageChildren(homePage.id) : [];
+  // DB progress wins; otherwise fall back to the cookie mirrored by ChapterSelector.
+  const readingChapterId = dbChapterId ?? readingCookieChapterId;
+  const childPages = homePage
+    ? await fetchPageChildPagesAtIdx(homePage.id, cutoffIdx)
+    : [];
+  const navPages = childPages
+    .map((p) => ({ id: p.id, name: p.title, slug: p.slug }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 
   const serialNavData: NavbarSerialData = {
     serialSlug,
@@ -81,6 +95,7 @@ export default async function SerialLayout(props: SerialLayoutProps) {
       volumes={volumeList}
       chaptersByVolume={chaptersByVolume}
       chapterType={serial.chapterType}
+      readingChapterId={readingChapterId}
     />
   );
 
@@ -103,8 +118,11 @@ export default async function SerialLayout(props: SerialLayoutProps) {
         tocSlot={<SerialTOCDrawer key="toc-drawer" tocContent={tocContent} />}
         tocContent={tocContent}
       />
-      <div className="flex-1 min-h-0 overflow-y-auto">
-        <aside className="hidden md:block w-60 shrink-0 sticky">
+      {/* The scroll container is itself the flex row so the sidebar's `h-full`
+          resolves to the visible height, whatever sits above it (navbar, preview
+          banner). A viewport calc would overshoot and make short pages scroll. */}
+      <MainScrollArea as="div" className="flex items-start justify-center">
+        <aside className="sticky top-0 hidden h-full w-64 shrink-0 py-6 pl-4 md:block">
           <SerialTOCSidebar
             serialId={serial.id}
             serialSlug={serialSlug}
@@ -112,12 +130,14 @@ export default async function SerialLayout(props: SerialLayoutProps) {
             chaptersByVolume={chaptersByVolume}
             chapterType={serial.chapterType}
             volumeType={serial.volumeType}
-            readingChapterId={dbChapterId}
+            readingChapterId={readingChapterId}
             isAdmin={adminStatus}
           />
         </aside>
-        {children}
-      </div>
+        <div className="min-h-full min-w-0 flex-1 md:max-w-[calc(var(--content-width)-16rem)]">
+          {children}
+        </div>
+      </MainScrollArea>
     </>
   );
 }

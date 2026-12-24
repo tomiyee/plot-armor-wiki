@@ -141,6 +141,7 @@ export function AdminManager(props: AdminManagerProps) {
                           ? "Cannot remove the sole admin"
                           : `Remove ${admin.username ?? "admin"}`
                       }
+                      aria-label={`Remove ${admin.username ?? "admin"}`}
                       onClick={() => handleRemove(admin.userId)}
                     >
                       <Trash2Icon className="h-4 w-4" />

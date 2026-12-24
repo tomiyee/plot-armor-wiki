@@ -1,11 +1,17 @@
 import ReactMarkdown, { Components } from "react-markdown";
 import type { PluggableList } from "unified";
 import remarkGfm from "remark-gfm";
+import rehypeRaw from "rehype-raw";
 import { cn } from "@/lib/utils";
 import { Text } from "@/components/ui/Text";
 import { remarkWikiLinks } from "@/lib/remark-wiki-links";
+import { remarkRefs } from "@/lib/remark-refs";
+import { remarkCellLists } from "@/lib/remark-cell-lists";
 import { WikiLinkPreview } from "@/components/WikiLinkPreview";
 import { ChapterLinkPreview } from "@/components/ChapterLinkPreview";
+import { RefCitationSup } from "@/components/RefCitationSup";
+import { RefList } from "@/components/RefList";
+import { buildRefMaps, extractRefCitations } from "@/lib/refs";
 
 type MarkdownRendererProps = {
   /** Raw markdown string to render. */
@@ -39,6 +45,20 @@ type MarkdownRendererProps = {
    * Only used when `serialSlug` and `chapterType` are also provided.
    */
   wikiChapters?: Record<string, number>;
+  /**
+   * When provided, overrides local `{{ref|token}}` ordinal computation with
+   * globally consistent ordinals from `WikiPageRefsProvider`. Enables correct
+   * cross-section reference numbering on wiki pages.
+   * Obtain this from `useWikiPageRefs` in read mode.
+   */
+  refOrdinalMap?: Map<string, number>;
+  /**
+   * Token → quotes for the reference list, paired with `refOrdinalMap`.
+   * When omitted, both maps are computed from this markdown alone.
+   */
+  refQuotesMap?: Map<string, string[]>;
+  /** Skip the appended reference list (e.g. infobox, whose refs are listed under the body). */
+  hideRefList?: boolean;
 };
 
 const COMPONENTS: Components = {
@@ -51,7 +71,10 @@ const COMPONENTS: Components = {
     </Text>
   ),
   h2: ({ children }) => (
-    <Text variant="h2" className="mt-5 mb-3 text-base">
+    <Text
+      variant="h2"
+      className="mt-8 mb-3 pb-1 text-lg border-b border-border overflow-hidden first:mt-0"
+    >
       {children}
     </Text>
   ),
@@ -109,7 +132,10 @@ const COMPONENTS: Components = {
   ),
   hr: () => <hr className="border-border my-6" />,
   a: ({ href, children }) => (
-    <a href={href} className="text-wiki-link underline hover:text-wiki-link-hover visited:text-wiki-visited">
+    <a
+      href={href}
+      className="text-wiki-link underline hover:text-wiki-link-hover visited:text-wiki-visited"
+    >
       {children}
     </a>
   ),
@@ -124,7 +150,12 @@ const COMPONENTS: Components = {
       </table>
     </div>
   ),
-  thead: ({ children }) => <thead className="bg-muted/50">{children}</thead>,
+  // GFM requires a header row, so headerless tables are written with an empty
+  // one (`| | |`). Skip rendering it so the table reads as body rows only.
+  thead: ({ node, children }) =>
+    node && !hasText(node) ? null : (
+      <thead className="bg-muted/50">{children}</thead>
+    ),
   tbody: ({ children }) => (
     <tbody className="divide-y divide-border">{children}</tbody>
   ),
@@ -135,9 +166,16 @@ const COMPONENTS: Components = {
     </th>
   ),
   td: ({ children }) => (
-    <td className="px-3 py-2 text-foreground/80">{children}</td>
+    <td className="px-3 py-2 text-foreground/80 [&_ul]:mb-0">{children}</td>
   ),
 };
+
+type HastLike = { type: string; value?: string; children?: HastLike[] };
+
+function hasText(node: HastLike): boolean {
+  if (node.type === "text") return !!node.value?.trim();
+  return node.children?.some(hasText) ?? false;
+}
 
 const SM_COMPONENTS: Components = {
   ...COMPONENTS,
@@ -159,9 +197,7 @@ const SM_COMPONENTS: Components = {
     </Text>
   ),
   h4: ({ children }) => (
-    <h4 className="text-xs mt-2 mb-1 text-foreground">
-      {children}
-    </h4>
+    <h4 className="text-xs mt-2 mb-1 text-foreground">{children}</h4>
   ),
   p: ({ children }) => (
     <p className="mb-3 text-sm leading-relaxed text-foreground/80">
@@ -202,7 +238,10 @@ function makeAnchorComponent(serialSlug: string): Components["a"] {
   return function WikiAnchor({ href, children }) {
     if (!href?.startsWith(prefix)) {
       return (
-        <a href={href} className="text-wiki-link underline hover:text-wiki-link-hover visited:text-wiki-visited">
+        <a
+          href={href}
+          className="text-wiki-link underline hover:text-wiki-link-hover visited:text-wiki-visited"
+        >
           {children}
         </a>
       );
@@ -241,9 +280,54 @@ function makeAnchorComponent(serialSlug: string): Components["a"] {
     }
 
     return (
-      <a href={href} className="text-wiki-link underline hover:text-wiki-link-hover visited:text-wiki-visited">
+      <a
+        href={href}
+        className="text-wiki-link underline hover:text-wiki-link-hover visited:text-wiki-visited"
+      >
         {children}
       </a>
+    );
+  };
+}
+
+/**
+ * Returns a `sup` component override that renders ref citation superscripts
+ * (those with `data-ref-token` from `remarkRefs`) as hover-card previews.
+ * Non-ref `<sup>` elements fall through as plain superscripts.
+ */
+function makeSupComponent(
+  serialSlug: string,
+  pageTitles?: Record<string, string>,
+  chapterType?: string,
+  wikiChapters?: Record<string, number>,
+): Components["sup"] {
+  return function RefSup(props) {
+    const { id, children } = props;
+    const rawToken = (props as Record<string, unknown>)["data-ref-token"];
+    if (typeof rawToken !== "string" || !id) {
+      return <sup id={id}>{children}</sup>;
+    }
+    const token = decodeURIComponent(rawToken);
+    const rawQuotes = (props as Record<string, unknown>)["data-ref-quotes"];
+    const quotes: string[] =
+      typeof rawQuotes === "string"
+        ? JSON.parse(decodeURIComponent(rawQuotes))
+        : [];
+    const match = /^ref-cite-(\d+)$/.exec(id);
+    if (!match) {
+      return <sup id={id}>{children}</sup>;
+    }
+    return (
+      <RefCitationSup
+        n={parseInt(match[1], 10)}
+        id={id}
+        token={token}
+        quotes={quotes}
+        serialSlug={serialSlug}
+        pageTitles={pageTitles}
+        chapterType={chapterType}
+        wikiChapters={wikiChapters}
+      />
     );
   };
 }
@@ -258,7 +342,8 @@ function makeAnchorComponent(serialSlug: string): Components["a"] {
  * - `[[PageName]]` / `[[page:PageName]]` → page links
  * - `[[Chapter:Name]]` (category matches `chapterType`) → chapter links
  *
- * Links inside backticks are left as-is.
+ * Links inside backticks are left as-is. When the content has `{{ref|…}}`
+ * citations, a numbered reference list is appended after it.
  *
  * @example
  * <MarkdownRenderer>{section.content}</MarkdownRenderer>
@@ -276,9 +361,21 @@ export function MarkdownRenderer(props: MarkdownRendererProps) {
     pageTitles,
     chapterType,
     wikiChapters,
+    refOrdinalMap,
+    refQuotesMap,
+    hideRefList = false,
   } = props;
 
-  const remarkPlugins: PluggableList = [remarkGfm];
+  // Without page-level maps, number refs from this markdown alone.
+  let ordinalMap = refOrdinalMap;
+  let quotesMap = refQuotesMap;
+  if (!ordinalMap || !quotesMap) {
+    const local = buildRefMaps(extractRefCitations(children));
+    ordinalMap ??= local.ordinalMap;
+    quotesMap ??= local.quotesMap;
+  }
+
+  const remarkPlugins: PluggableList = [remarkGfm, remarkCellLists];
   if (serialSlug) {
     remarkPlugins.push(
       remarkWikiLinks(serialSlug, pageTitles, {
@@ -287,17 +384,41 @@ export function MarkdownRenderer(props: MarkdownRendererProps) {
       }),
     );
   }
+  remarkPlugins.push(remarkRefs({ externalOrdinalMap: ordinalMap }));
 
   const baseComponents = sm ? SM_COMPONENTS : COMPONENTS;
   const components: Components = serialSlug
-    ? { ...baseComponents, a: makeAnchorComponent(serialSlug) }
+    ? {
+        ...baseComponents,
+        a: makeAnchorComponent(serialSlug),
+        sup: makeSupComponent(
+          serialSlug,
+          pageTitles,
+          chapterType,
+          wikiChapters,
+        ),
+      }
     : baseComponents;
 
   return (
     <div className={cn("max-w-none", className)}>
-      <ReactMarkdown remarkPlugins={remarkPlugins} components={components}>
+      <ReactMarkdown
+        remarkPlugins={remarkPlugins}
+        rehypePlugins={[rehypeRaw]}
+        components={components}
+      >
         {children}
       </ReactMarkdown>
+      {!hideRefList && (
+        <RefList
+          ordinalMap={ordinalMap}
+          quotesMap={quotesMap}
+          serialSlug={serialSlug}
+          pageTitles={pageTitles}
+          chapterType={chapterType}
+          wikiChapters={wikiChapters}
+        />
+      )}
     </div>
   );
 }

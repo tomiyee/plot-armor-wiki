@@ -8,12 +8,11 @@ import {
   resolvePageTitlesAtIdx,
   fetchActiveParentPagesAtIdx,
   fetchSerialPagesAtIdx,
-  fetchPageSectionsAtIdx,
+  fetchPageContentAtIdx,
   fetchPageInfoboxAtIdx,
   fetchPageChildPagesAtIdx,
   fetchPageTitleEntriesAtIdx,
 } from "@/data/pages/queries";
-import { fetchSerialTemplates } from "@/data/templates/queries";
 import { Text } from "@/components/ui/Text";
 import { Box } from "@/components/ui/Box";
 import { PageContainer } from "@/components/ui/PageContainer";
@@ -93,6 +92,7 @@ export default async function PageView(props: PageViewProps) {
   const wikiPages = rawWikiPages.map((p) => ({
     name: wikiTitleByPageId.get(p.id) ?? p.name,
     slug: p.slug,
+    introIdx: p.introIdx,
   }));
 
   // The home page is canonical at /{serial}; visiting /{serial}/home redirects there.
@@ -183,7 +183,7 @@ export default async function PageView(props: PageViewProps) {
 
   // ── All page data in one parallel batch ───────────────────────────────────
   const [
-    rawSections,
+    pageContent,
     infobox,
     childPages,
     activeParentPagesRaw,
@@ -191,9 +191,8 @@ export default async function PageView(props: PageViewProps) {
     pendingSuggestionCount,
     pendingSuggestions,
     myPageSuggestions,
-    serialTemplates,
   ] = await Promise.all([
-    fetchPageSectionsAtIdx(page.id, cutoffIdx),
+    fetchPageContentAtIdx(page.id, cutoffIdx),
     fetchPageInfoboxAtIdx(page.id, cutoffIdx),
     fetchPageChildPagesAtIdx(page.id, cutoffIdx),
     fetchActiveParentPagesAtIdx(page.id, cutoffIdx),
@@ -203,13 +202,8 @@ export default async function PageView(props: PageViewProps) {
     !isAdmin && isUserAuthenticated
       ? getMyPageSuggestions(page.id)
       : Promise.resolve([]),
-    // Only fetched for admins; non-admins never see the edit panel.
-    isAdmin ? fetchSerialTemplates(serial.id) : Promise.resolve([]),
   ]);
 
-  const infoboxSectionStructure = infobox.structure;
-  const floaterImageUrl = infobox.floaterImageUrl;
-  const floaterRows = infobox.rows;
   const { entries: pageTitleEntries, resolvedTitle } = pageTitlesData;
   const displayTitle = resolvedTitle ?? page.name;
 
@@ -221,6 +215,11 @@ export default async function PageView(props: PageViewProps) {
     slug: r.slug,
     title: wikiTitleByPageId.get(r.id) ?? r.name,
   }));
+
+  // The serial home is already the first crumb, so drop it from the parent crumbs.
+  const breadcrumbParents = parentPages.filter(
+    (p) => !activeParentPagesRaw.find((r) => r.id === p.id)?.isHomePage,
+  );
 
   // All pages in the serial with chapter-versioned titles for the "Add parent" dropdown.
   const allSerialPages = rawWikiPages.map((r) => ({
@@ -237,10 +236,10 @@ export default async function PageView(props: PageViewProps) {
               <Link href={`/${serialSlug}`} className="hover:underline">
                 {serial.title}
               </Link>
-              {parentPages.length > 0 && (
+              {breadcrumbParents.length > 0 && (
                 <>
                   <span>&gt;</span>
-                  {parentPages.map((parent, i) => (
+                  {breadcrumbParents.map((parent, i) => (
                     <span key={parent.id} className="flex items-center gap-1">
                       {i > 0 && <Text as="span">,</Text>}
                       <Link
@@ -269,11 +268,11 @@ export default async function PageView(props: PageViewProps) {
               pageSlug={decodedPageSlug}
               pageId={page.id}
               pageTitleEntries={pageTitleEntries}
-              pageSectionStructure={rawSections}
-              sections={rawSections}
-              infoboxSectionStructure={infoboxSectionStructure}
-              floaterImageUrl={floaterImageUrl}
-              floaterRows={floaterRows}
+              content={pageContent.content}
+              contentLastUpdatedChapterIdx={pageContent.lastUpdatedChapterIdx}
+              infoboxContent={infobox.content}
+              infoboxLastUpdatedChapterIdx={infobox.lastUpdatedChapterIdx}
+              floaterImageUrl={infobox.imageUrl}
               allChapters={allChapters}
               headChapterId={headChapterId}
               readingChapterId={readingChapterId}
@@ -289,7 +288,6 @@ export default async function PageView(props: PageViewProps) {
               childPages={childPages}
               parentPages={parentPages}
               allSerialPages={allSerialPages}
-              serialTemplates={serialTemplates}
               isAdmin={isAdmin}
               isAuthenticated={isUserAuthenticated}
               pendingSuggestionCount={pendingSuggestionCount}

@@ -8,6 +8,7 @@ import {
   timestamp,
   primaryKey,
   uniqueIndex,
+  jsonb,
 } from "drizzle-orm/pg-core";
 
 export const chapterTypeEnum = pgEnum("chapter_type", [
@@ -132,90 +133,43 @@ export const pageTitles = pgTable(
 );
 
 /**
- * Wall-clock versioned section structure per page.
- * Soft-deleted via `deleted_at`.
+ * Chapter-versioned page body content — one merged markdown blob per page
+ * per chapter. Read pattern: max `chapters.idx` ≤ cutoff per `page_id`.
+ *
+ * A page has no section structure; it has exactly one body field.
  */
-export const pageSections = pgTable("page_sections", {
-  id: serial("id").primaryKey(),
-  pageId: integer("page_id")
-    .notNull()
-    .references(() => pages.id),
-  name: text("name").notNull(),
-  displayOrder: integer("display_order").notNull(),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-  deletedAt: timestamp("deleted_at"),
-});
-
-/**
- * Chapter-versioned section content.
- * Read pattern: max `chapters.idx` ≤ cutoff per `(page_id, section_id)`.
- */
-export const pageSectionRevisions = pgTable(
-  "page_section_revisions",
+export const pageContentRevisions = pgTable(
+  "page_content_revisions",
   {
     pageId: integer("page_id")
       .notNull()
       .references(() => pages.id),
-    sectionId: integer("section_id")
-      .notNull()
-      .references(() => pageSections.id),
     chapterId: integer("chapter_id")
       .notNull()
       .references(() => chapters.id),
     content: text("content"),
   },
-  (t) => [primaryKey({ columns: [t.pageId, t.sectionId, t.chapterId] })],
+  (t) => [primaryKey({ columns: [t.pageId, t.chapterId] })],
 );
 
 /**
- * Wall-clock versioned infobox rows per page.
- * Soft-deleted via `deleted_at`.
+ * Chapter-versioned infobox content + image for a page, merged into a single
+ * row (one row covers both the text content and the floater image URL).
+ *
+ * "Has infobox" is derived, not stored: a page has an infobox iff this table
+ * has any row with non-null `content` or `image_url` at or before the
+ * reader's cutoff.
  */
-export const pageInfoboxSections = pgTable("page_infobox_sections", {
-  id: serial("id").primaryKey(),
-  pageId: integer("page_id")
-    .notNull()
-    .references(() => pages.id),
-  label: text("label").notNull(),
-  displayOrder: integer("display_order").notNull(),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-  deletedAt: timestamp("deleted_at"),
-});
-
-/**
- * Chapter-versioned infobox row content.
- * Read pattern: max `chapters.idx` ≤ cutoff per `(page_id, infobox_section_id)`.
- */
-export const pageInfoboxRevisions = pgTable(
-  "page_infobox_revisions",
+export const pageInfoboxContentRevisions = pgTable(
+  "page_infobox_content_revisions",
   {
     pageId: integer("page_id")
       .notNull()
       .references(() => pages.id),
-    infoboxSectionId: integer("infobox_section_id")
-      .notNull()
-      .references(() => pageInfoboxSections.id),
     chapterId: integer("chapter_id")
       .notNull()
       .references(() => chapters.id),
     content: text("content"),
-  },
-  (t) => [primaryKey({ columns: [t.pageId, t.infoboxSectionId, t.chapterId] })],
-);
-
-/**
- * Chapter-versioned infobox image per page.
- * Read pattern: max `chapters.idx` ≤ cutoff per `page_id`.
- */
-export const pageInfoboxImageRevisions = pgTable(
-  "page_infobox_image_revisions",
-  {
-    pageId: integer("page_id")
-      .notNull()
-      .references(() => pages.id),
-    chapterId: integer("chapter_id")
-      .notNull()
-      .references(() => chapters.id),
     imageUrl: text("image_url"),
   },
   (t) => [primaryKey({ columns: [t.pageId, t.chapterId] })],
@@ -246,39 +200,6 @@ export const pageRelationships = pgTable(
     primaryKey({ columns: [t.parentPageId, t.childPageId, t.chapterId] }),
   ],
 );
-
-/**
- * Reusable page templates per serial.
- * A template defines the section and infobox structure for a category of pages.
- */
-export const templates = pgTable("templates", {
-  id: serial("id").primaryKey(),
-  serialId: integer("serial_id")
-    .notNull()
-    .references(() => serials.id),
-  name: text("name").notNull(),
-  hasInfobox: boolean("has_infobox").notNull().default(false),
-});
-
-/** Section slots defined by a template. */
-export const templateSections = pgTable("template_sections", {
-  id: serial("id").primaryKey(),
-  templateId: integer("template_id")
-    .notNull()
-    .references(() => templates.id),
-  name: text("name").notNull(),
-  displayOrder: integer("display_order").notNull(),
-});
-
-/** Infobox row slots defined by a template. */
-export const templateInfoboxSections = pgTable("template_infobox_sections", {
-  id: serial("id").primaryKey(),
-  templateId: integer("template_id")
-    .notNull()
-    .references(() => templates.id),
-  label: text("label").notNull(),
-  displayOrder: integer("display_order").notNull(),
-});
 
 export const chapterSynopses = pgTable("chapter_synopses", {
   chapterId: integer("chapter_id")
@@ -377,8 +298,10 @@ export const serialAdmins = pgTable(
 );
 
 /**
- * A user-submitted suggestion to change section content on a wiki page.
- * One suggestion can cover multiple sections via `page_suggestion_section_changes`.
+ * A user-submitted suggestion to change the body content and/or infobox
+ * content of a wiki page. `proposedContent` / `proposedInfoboxContent` hold
+ * the single merged proposed values directly on the row - there is no longer
+ * a child table of per-section changes, since a page has one body field.
  * Admin review is the only spoiler gate - no server-side content filtering.
  */
 export const pageSuggestions = pgTable("page_suggestions", {
@@ -397,49 +320,15 @@ export const pageSuggestions = pgTable("page_suggestions", {
     .default("pending"),
   /** A quote, timestamp, or chapter reference supporting all proposed changes in this suggestion. */
   citation: text("citation").notNull(),
+  /** Proposed replacement for the page body. Null when this suggestion only changes infobox content. */
+  proposedContent: text("proposed_content"),
+  /** Proposed replacement for the infobox content. Null when this suggestion only changes the body. */
+  proposedInfoboxContent: text("proposed_infobox_content"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   reviewedAt: timestamp("reviewed_at"),
   reviewedByUserId: text("reviewed_by_user_id").references(() => users.id),
   reviewNote: text("review_note"),
 });
-
-/**
- * One row per section changed in a suggestion.
- * Unique per (suggestion, section) - a suggestion can only propose one change per section.
- */
-export const pageSuggestionSectionChanges = pgTable(
-  "page_suggestion_section_changes",
-  {
-    id: serial("id").primaryKey(),
-    suggestionId: integer("suggestion_id")
-      .notNull()
-      .references(() => pageSuggestions.id, { onDelete: "cascade" }),
-    sectionId: integer("section_id")
-      .notNull()
-      .references(() => pageSections.id),
-    proposedContent: text("proposed_content").notNull(),
-  },
-  (t) => [uniqueIndex().on(t.suggestionId, t.sectionId)],
-);
-
-/**
- * One row per infobox row changed in a suggestion.
- * Unique per (suggestion, infobox_section) - one proposed value per row.
- */
-export const pageSuggestionInfoboxChanges = pgTable(
-  "page_suggestion_infobox_changes",
-  {
-    id: serial("id").primaryKey(),
-    suggestionId: integer("suggestion_id")
-      .notNull()
-      .references(() => pageSuggestions.id, { onDelete: "cascade" }),
-    infoboxSectionId: integer("infobox_section_id")
-      .notNull()
-      .references(() => pageInfoboxSections.id),
-    proposedContent: text("proposed_content").notNull(),
-  },
-  (t) => [uniqueIndex().on(t.suggestionId, t.infoboxSectionId)],
-);
 
 /**
  * A user-submitted suggestion to update a chapter's synopsis text.
@@ -469,3 +358,27 @@ export const chapterSynopsisSuggestions = pgTable(
     reviewNote: text("review_note"),
   },
 );
+
+/**
+ * Ledger of text migrations (see `src/admin/text-migrations/`) that have been
+ * applied to this database. Presence of a row blocks re-application.
+ */
+export const textMigrationsApplied = pgTable("text_migrations_applied", {
+  id: text("id").primaryKey(),
+  appliedAt: timestamp("applied_at").notNull().defaultNow(),
+  rowsChanged: integer("rows_changed").notNull(),
+});
+
+/**
+ * Pre-migration copy of every value a text migration rewrote, for undo.
+ * `row_pk` holds the target table's primary-key columns as JSON.
+ */
+export const textMigrationBackups = pgTable("text_migration_backups", {
+  id: serial("id").primaryKey(),
+  migrationId: text("migration_id")
+    .notNull()
+    .references(() => textMigrationsApplied.id),
+  tableName: text("table_name").notNull(),
+  rowPk: jsonb("row_pk").notNull(),
+  before: text("before"),
+});

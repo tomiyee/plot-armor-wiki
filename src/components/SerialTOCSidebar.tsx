@@ -31,13 +31,15 @@ type SerialTOCSidebarProps = {
   volumeType: VolumeType;
   /** When false, hides the edit icon so non-admins cannot open SerialEditor. */
   isAdmin?: boolean;
-  /** The chapter the admin is currently reading; forwarded to SerialEditor as the initial "Writing as of" selection. */
+  /** The reader's current chapter: highlighted in the TOC and used as SerialEditor's initial "Writing as of" selection. */
   readingChapterId?: number | null;
 };
 
 /**
  * Desktop left sidebar: collapsible TOC with an inline edit icon for admins.
  * Server component — binds serial actions internally so callers only pass data.
+ * Fills its parent's height, so the parent must have a definite one; the
+ * chapter list scrolls inside the card, below the search input.
  *
  * @example
  * <SerialTOCSidebar serialId={1} serialSlug="my-serial" volumes={...} ... />
@@ -55,13 +57,13 @@ export function SerialTOCSidebar(props: SerialTOCSidebarProps) {
   } = props;
 
   return (
-    <div className="rounded-lg border border-toc-border bg-toc-bg p-3">
-      <div className="flex items-center justify-between mb-3">
+    <div className="flex h-full flex-col rounded-lg border border-toc-border bg-toc-bg p-3">
+      <div className="flex shrink-0 items-center justify-between mb-3">
         <Text
           variant="label"
           className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
         >
-          Contents
+          {chapterType}s
         </Text>
         {isAdmin && (
           <SerialEditorDialog
@@ -91,6 +93,7 @@ export function SerialTOCSidebar(props: SerialTOCSidebarProps) {
         volumes={volumes}
         chaptersByVolume={chaptersByVolume}
         chapterType={chapterType}
+        readingChapterId={readingChapterId}
       />
     </div>
   );

@@ -55,8 +55,6 @@
   /* Layout */
   --content-width: 64rem; /* 5xl = 64rem */
   --navbar-height: 54px; /* min-h-13.5 (3.375rem) + 2×py-2 (1rem) ≈ 54px */
-  /* Height of the serial scroll container — use this in sticky sidebars. */
-  --scroll-area-h: calc(100dvh - var(--navbar-height));
 }
 
 .dark {
@@ -207,6 +205,13 @@
     font-weight: var(--font-weight-normal);
     line-height: 1.5;
   }
+}
+
+/* Let the editor toolbar wrap onto extra rows instead of clipping/scrolling
+   its last items when the editor is narrower than the full toolbar. */
+.mdx-editor-wiki .mdxeditor-toolbar {
+  flex-wrap: wrap;
+  overflow-x: visible;
 }
 
 /* MDX editor WYSIWYG content styles — mirrors MarkdownRenderer element styles exactly */

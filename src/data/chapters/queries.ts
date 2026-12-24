@@ -162,29 +162,47 @@ export async function getUserProgress(
 }
 
 /**
+ * Fetches the serial's first chapter (lowest `idx`). Returns `null` when the
+ * serial has no chapters. Used as the default cutoff for first-time visitors.
+ */
+export async function getFirstChapter(
+  serialId: number,
+): Promise<{ id: number; idx: number } | null> {
+  const [row] = await db
+    .select({ id: chapters.id, idx: chapters.idx })
+    .from(chapters)
+    .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
+    .where(eq(volumes.serialId, serialId))
+    .orderBy(asc(chapters.idx))
+    .limit(1);
+  return row ?? null;
+}
+
+/**
  * Reads the user's chapter cutoff for a given serial from the progress cookie
  * set by `<ChapterSelector>`. Returns both the chapter id (DB PK) and idx
  * (global ordering integer).
  *
- * Falls back to `{ cutoffIdx: 0, readingChapterId: null }` when no cookie is
- * present — the subquery finds no revision with idx ≤ 0, so all sections
- * render empty (pre-chapter-1 state).
+ * When the cookie is missing, unparseable, or points to an unknown chapter,
+ * falls back to the serial's first chapter. This matches `<ChapterSelector>`,
+ * which defaults first-time visitors to chapter 1 but writes the cookie only
+ * after hydration. Serials with no chapters fall back to
+ * `{ cutoffIdx: 0, readingChapterId: null }`.
  *
- * This is the single source of truth for cookie-based cutoff resolution;
- * previously duplicated between `[page]/page.tsx` and
- * `chapter/[chapterIdx]/page.tsx`.
+ * This is the single source of truth for cookie-based cutoff resolution.
  */
-const CUTOFF_FALLBACK: ChapterCutoff = { cutoffIdx: 0, readingChapterId: null };
-
 export async function getChapterCutoff(
   serialId: number,
 ): Promise<ChapterCutoff> {
   const raw = (await cookies()).get(`plotarmor_chapter_${serialId}`)?.value;
   const chapterId = raw ? parseInt(raw, 10) : NaN;
-  if (isNaN(chapterId)) return CUTOFF_FALLBACK;
+  if (!isNaN(chapterId)) {
+    const idx = await getChapterIdxById(chapterId);
+    if (idx !== null) return { cutoffIdx: idx, readingChapterId: chapterId };
+  }
 
-  const idx = await getChapterIdxById(chapterId);
-  return idx === null
-    ? CUTOFF_FALLBACK
-    : { cutoffIdx: idx, readingChapterId: chapterId };
+  const first = await getFirstChapter(serialId);
+  return first
+    ? { cutoffIdx: first.idx, readingChapterId: first.id }
+    : { cutoffIdx: 0, readingChapterId: null };
 }

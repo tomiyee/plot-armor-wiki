@@ -4,13 +4,23 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { FilePenLine, ChevronLeft, ChevronRight, Folder, FileText } from "lucide-react";
+import {
+  FilePenLine,
+  ChevronLeft,
+  ChevronRight,
+  Folder,
+  FileText,
+} from "lucide-react";
 import { Text } from "@/components/ui/Text";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
+import {
+  WikiPageRefsProvider,
+  useWikiPageRefs,
+} from "@/contexts/WikiPageRefsContext";
 import { SuggestionForm } from "./SuggestionForm";
-import type { SectionData, FloaterRowData, ChapterData } from "./types";
+import type { ChapterData } from "./types";
 import type { SuggestionStatus } from "@/types";
 
 type MyPageSuggestion = {
@@ -19,8 +29,8 @@ type MyPageSuggestion = {
   reviewNote: string | null;
   createdAt: Date;
   targetChapterName: string;
-  sectionChanges: { sectionName: string; proposedContent: string }[];
-  infoboxChanges: { label: string; proposedContent: string }[];
+  proposedContent: string | null;
+  proposedInfoboxContent: string | null;
 } | null;
 
 /**
@@ -36,7 +46,7 @@ type SuggestionContext = {
   /** The chapter the user is currently reading up to. */
   readingChapterId: number | null;
   /** Wiki pages for `[[Page]]` autocomplete in the editor. */
-  wikiPagesList: { name: string; slug: string }[];
+  wikiPagesList: { name: string; slug: string; introIdx?: number | null }[];
   /** Chapters for `[[Chapter:Name]]` autocomplete. */
   wikiChaptersList: { name: string; idx: number }[];
   /** All of the current user's suggestions for this page, most recent first. */
@@ -46,16 +56,24 @@ type SuggestionContext = {
 type PageReadViewProps = {
   /** Slug of the parent serial, used to resolve wiki links. */
   serialSlug: string;
-  /** Page sections with chapter-versioned content. */
-  sections: SectionData[];
-  /** True when the page has infobox rows. */
-  hasInfobox: boolean;
-  /** URL of the infobox cover image, or null/undefined when absent. */
-  floaterImageUrl: string | null | undefined;
-  /** Infobox rows to render in the floater panel. */
-  floaterRows: FloaterRowData[];
+  /** The page's merged body content at the reader's cutoff. */
+  content: string;
+  /** Chapter idx the body content was last updated at, used to pre-fill the suggestion form. */
+  contentLastUpdatedChapterIdx: number | null;
+  /** Merged infobox content at the reader's cutoff. Empty string when the page has no infobox content. */
+  infoboxContent: string;
+  /** Chapter idx the infobox content was last updated at, used to pre-fill the suggestion form. */
+  infoboxLastUpdatedChapterIdx: number | null;
+  /** URL of the infobox cover image, or null when absent. */
+  floaterImageUrl: string | null;
   /** Sub-pages active at the reader's chapter cutoff. `hasChildren` drives folder vs. document icon. */
-  childPages: { id: number; name: string; slug: string; title: string; hasChildren: boolean }[];
+  childPages: {
+    id: number;
+    name: string;
+    slug: string;
+    title: string;
+    hasChildren: boolean;
+  }[];
   /** DB id of this page, used for linking to the new-page form and suggestion submission. */
   pageId: number;
   /** slug → title map passed to MarkdownRenderer so `[[slug]]` links show the correct title. */
@@ -66,17 +84,30 @@ type PageReadViewProps = {
   chapterType?: string;
   /**
    * When provided, the authenticated non-admin suggestion flow is enabled -
-   * shows "Suggest an edit" icon buttons on section headers, status banner, and inline form.
+   * shows a "Suggest an edit" icon button, status banner, and inline form.
    * Omit for anonymous users or when the page is rendered in edit mode.
    */
   suggestionContext?: SuggestionContext;
   /** Optional element rendered next to the "Sub-pages" heading, visible only on hover. */
   subPagesAdornment?: ReactNode;
+  /** Display name of the reader's current chapter, used in the empty-content message. */
+  readingChapterName?: string;
+  /**
+   * Serial home page: top-level sub-pages render as category cards instead of a list.
+   * @default false
+   */
+  isHomePage?: boolean;
 };
 
 type SubPageListProps = {
   /** Sub-pages to render, with `hasChildren` flag for folder vs. document icon. */
-  childPages: { id: number; name: string; slug: string; title: string; hasChildren: boolean }[];
+  childPages: {
+    id: number;
+    name: string;
+    slug: string;
+    title: string;
+    hasChildren: boolean;
+  }[];
   /** Serial slug used to build hrefs. */
   serialSlug: string;
   /** Case-insensitive substring filter applied to page titles. */
@@ -84,9 +115,9 @@ type SubPageListProps = {
 };
 
 /**
- * Renders sub-pages as a compact searchable menu: sub-categories (hasChildren=true)
- * first with a folder icon, then leaf pages with a document icon. Both groups are
- * filtered by the search string before rendering.
+ * Renders sub-pages as a responsive multi-column grid: sub-categories (hasChildren=true)
+ * first with a folder icon, then leaf pages with a document icon. Each group keeps the
+ * alphabetical order from the DAL and is filtered by the search string before rendering.
  *
  * @example
  * <SubPageList childPages={childPages} serialSlug="one-piece" search="" />
@@ -111,12 +142,12 @@ function SubPageList(props: SubPageListProps) {
   }
 
   return (
-    <ul className="divide-y divide-border">
+    <ul className="grid grid-cols-1 gap-x-2 p-1 sm:grid-cols-2 lg:grid-cols-3">
       {ordered.map((child) => (
         <li key={child.id}>
           <Link
             href={`/${serialSlug}/${child.slug}`}
-            className="flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-muted transition-colors"
+            className="flex items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-muted transition-colors"
           >
             {child.hasChildren ? (
               <Folder className="size-3.5 shrink-0 text-muted-foreground" />
@@ -131,18 +162,97 @@ function SubPageList(props: SubPageListProps) {
   );
 }
 
+type CategoryCardsProps = {
+  /** Top-level pages to show as cards. Categories (pages with children) come first. */
+  childPages: PageReadViewProps["childPages"];
+  /** Serial slug used to build page hrefs. */
+  serialSlug: string;
+};
+
 /**
- * Read-mode layout for a wiki page: infobox floater, section content, and child page list.
- * Authenticated non-admins see a FilePenLine icon on hover over section headers to open the
+ * Card grid of top-level pages, so new readers on the serial home see where to start.
+ *
+ * @example
+ * <CategoryCards childPages={childPages} serialSlug="one-piece" />
+ */
+function CategoryCards(props: CategoryCardsProps) {
+  const { childPages, serialSlug } = props;
+  const ordered = [
+    ...childPages.filter((p) => p.hasChildren),
+    ...childPages.filter((p) => !p.hasChildren),
+  ];
+  return (
+    <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      {ordered.map((child) => (
+        <li key={child.id}>
+          <Link
+            href={`/${serialSlug}/${child.slug}`}
+            className="flex items-center gap-3 rounded-lg border border-border px-4 py-3 hover:bg-muted transition-colors"
+          >
+            {child.hasChildren ? (
+              <Folder className="size-5 shrink-0 text-muted-foreground" />
+            ) : (
+              <FileText className="size-5 shrink-0 text-muted-foreground" />
+            )}
+            <Text as="span" className="font-medium truncate">
+              {child.title}
+            </Text>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+type RefAwareMarkdownProps = {
+  /** Stable key identifying this section in the global refs registry (e.g. `"section-42"`). */
+  sectionKey: string;
+  /** Raw markdown to render; scanned for `{{ref|token}}` to register with the refs context. */
+  markdown: string;
+  /** Shrink text sizing (for infobox rows). */
+  sm?: boolean;
+  /** Omit the trailing reference list; the body's list covers page-wide refs. */
+  hideRefList?: boolean;
+  serialSlug?: string;
+  pageTitles?: Record<string, string>;
+  chapterType?: string;
+  wikiChapters?: Record<string, number>;
+};
+
+/**
+ * Registers this section's ref tokens with `WikiPageRefsProvider` and renders the
+ * markdown with globally consistent reference ordinals.
+ *
+ * @example
+ * <RefAwareMarkdown sectionKey="section-42" markdown={section.content} serialSlug="one-piece" />
+ */
+function RefAwareMarkdown(props: RefAwareMarkdownProps) {
+  const { sectionKey, markdown, ...rest } = props;
+  const { ordinalMap, quotesMap } = useWikiPageRefs(sectionKey, markdown);
+  return (
+    <MarkdownRenderer
+      refOrdinalMap={ordinalMap}
+      refQuotesMap={quotesMap}
+      {...rest}
+    >
+      {markdown}
+    </MarkdownRenderer>
+  );
+}
+
+/**
+ * Read-mode layout for a wiki page: infobox floater, body content, and child page list.
+ * Authenticated non-admins see a FilePenLine icon on hover over the body to open the
  * inline suggestion form. Multiple past suggestions can be browsed via prev/next navigation.
  *
  * @example
  * <PageReadView
  *   serialSlug="one-piece"
- *   sections={[{ id: 1, name: "Summary", content: "...", lastUpdatedChapterIdx: 1 }]}
- *   hasInfobox={true}
+ *   content="..."
+ *   contentLastUpdatedChapterIdx={1}
+ *   infoboxContent="**Age:** 19"
+ *   infoboxLastUpdatedChapterIdx={1}
  *   floaterImageUrl="https://..."
- *   floaterRows={[{ id: 1, label: "Age", content: "19" }]}
  *   childPages={[]}
  *   pageId={42}
  * />
@@ -150,10 +260,11 @@ function SubPageList(props: SubPageListProps) {
 export function PageReadView(props: PageReadViewProps) {
   const {
     serialSlug,
-    sections,
-    hasInfobox,
+    content,
+    contentLastUpdatedChapterIdx,
+    infoboxContent,
+    infoboxLastUpdatedChapterIdx,
     floaterImageUrl,
-    floaterRows,
     childPages,
     pageId,
     pageTitles,
@@ -161,32 +272,35 @@ export function PageReadView(props: PageReadViewProps) {
     chapterType,
     suggestionContext,
     subPagesAdornment,
+    readingChapterName,
+    isHomePage = false,
   } = props;
+
+  const chapterLabel = (chapterType ?? "chapter").toLowerCase();
+  const progressLabel = readingChapterName
+    ? `${chapterLabel} ${readingChapterName}`
+    : `your current ${chapterLabel}`;
+  const browseHint =
+    childPages.length > 0
+      ? " Move your progress forward or browse the pages below."
+      : " Move your progress forward to see more.";
 
   const [showSuggestionForm, setShowSuggestionForm] = useState(false);
   const [showSuggestionDetail, setShowSuggestionDetail] = useState(false);
   const [selectedSuggestionIdx, setSelectedSuggestionIdx] = useState(0);
   const [subPageSearch, setSubPageSearch] = useState("");
 
-  const hasFloaterContent =
-    hasInfobox && (floaterImageUrl || floaterRows.length > 0);
+  // Build the global ref ordering: infobox first, then body content.
+  const refsOrderedSections = [
+    { key: "infobox", markdown: infoboxContent ?? "" },
+    { key: "content", markdown: content ?? "" },
+  ];
+  const refsOrderedSectionKeys = refsOrderedSections.map((s) => s.key);
+
+  const hasFloaterContent = !!(floaterImageUrl || infoboxContent);
 
   const showSuggestButton =
     !!suggestionContext && !suggestionContext.isAdmin && !showSuggestionForm;
-
-  // Map sections to the flat format expected by SuggestionForm as initialSections.
-  const initialSections = sections.map((s) => ({
-    id: s.id,
-    name: s.name,
-    content: s.content,
-    lastUpdatedChapterIdx: s.lastUpdatedChapterIdx,
-  }));
-
-  const initialInfoboxSections = floaterRows.map((r) => ({
-    id: r.id,
-    label: r.label,
-    content: r.content,
-  }));
 
   const allSuggestions = suggestionContext?.myPageSuggestions ?? [];
   const totalSuggestions = allSuggestions.length;
@@ -233,8 +347,8 @@ export function PageReadView(props: PageReadViewProps) {
     const { status, reviewNote } = currentSuggestion;
     if (status === "pending") {
       const hasChanges =
-        currentSuggestion.sectionChanges.length > 0 ||
-        currentSuggestion.infoboxChanges.length > 0;
+        !!currentSuggestion.proposedContent ||
+        !!currentSuggestion.proposedInfoboxContent;
       return (
         <Text
           as="div"
@@ -260,34 +374,24 @@ export function PageReadView(props: PageReadViewProps) {
               <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Writing as of {currentSuggestion.targetChapterName}
               </Text>
-              {currentSuggestion.sectionChanges.map((change, i) => (
-                <div key={i} className="flex flex-col gap-1">
-                  <Text className="text-xs font-medium">
-                    {change.sectionName}
-                  </Text>
+              {currentSuggestion.proposedContent && (
+                <div className="flex flex-col gap-1">
+                  <Text className="text-xs font-medium">Body</Text>
                   <div className="rounded border border-border bg-background p-3 text-xs overflow-auto">
                     <MarkdownRenderer serialSlug={serialSlug} sm>
-                      {change.proposedContent}
+                      {currentSuggestion.proposedContent}
                     </MarkdownRenderer>
                   </div>
                 </div>
-              ))}
-              {currentSuggestion.infoboxChanges.length > 0 && (
-                <div className="flex flex-col gap-2">
-                  <Text className="text-xs font-medium">Infobox changes</Text>
-                  {currentSuggestion.infoboxChanges.map((change, i) => (
-                    <div key={i} className="flex flex-col gap-0.5 text-xs">
-                      <Text
-                        as="span"
-                        className="font-medium text-muted-foreground"
-                      >
-                        {change.label}:
-                      </Text>
-                      <MarkdownRenderer sm serialSlug={serialSlug}>
-                        {change.proposedContent}
-                      </MarkdownRenderer>
-                    </div>
-                  ))}
+              )}
+              {currentSuggestion.proposedInfoboxContent && (
+                <div className="flex flex-col gap-1">
+                  <Text className="text-xs font-medium">Infobox</Text>
+                  <div className="rounded border border-border bg-background p-3 text-xs overflow-auto">
+                    <MarkdownRenderer sm serialSlug={serialSlug}>
+                      {currentSuggestion.proposedInfoboxContent}
+                    </MarkdownRenderer>
+                  </div>
                 </div>
               )}
             </div>
@@ -331,148 +435,159 @@ export function PageReadView(props: PageReadViewProps) {
     return null;
   })();
 
+  // Category pages without an intro render nothing here, so the wrapper is skipped
+  // to avoid a blank gap above the sub-pages list.
+  const bodyNode = content ? (
+    <RefAwareMarkdown
+      sectionKey="content"
+      markdown={content}
+      serialSlug={serialSlug}
+      pageTitles={pageTitles}
+      chapterType={chapterType}
+      wikiChapters={wikiChapters}
+    />
+  ) : childPages.length === 0 ? (
+    <Text muted>
+      Nothing has been written on this page as of {progressLabel} yet.
+      {browseHint}
+    </Text>
+  ) : suggestionContext?.isAdmin ? (
+    // Category pages are useful without an intro, so only nudge editors.
+    <Text muted className="text-sm italic">
+      Add an intro for this category.
+    </Text>
+  ) : null;
+
+  const showSuggestionArea =
+    !!suggestionStatusBanner || (showSuggestionForm && !!suggestionContext);
+
   return (
-    <div className="overflow-hidden">
-      {hasFloaterContent && (
-        <aside className="float-none w-full mb-4 sm:float-right sm:w-72 sm:ml-4 sm:mb-4 rounded-lg border border-border bg-muted/40 p-4 flex flex-col gap-3">
-          {floaterImageUrl && (
-            <Image
-              src={floaterImageUrl}
-              alt="Floater image"
-              width={288}
-              height={288}
-              unoptimized
-              className="w-full rounded object-cover"
-            />
-          )}
+    <WikiPageRefsProvider
+      orderedSectionKeys={refsOrderedSectionKeys}
+      initialSections={refsOrderedSections}
+    >
+      <div className="overflow-hidden">
+        {hasFloaterContent && (
+          <aside className="float-none w-full mb-4 sm:float-right sm:w-72 sm:ml-4 sm:mb-4 rounded-lg border border-border bg-muted/40 p-4 flex flex-col gap-3">
+            {floaterImageUrl && (
+              <Image
+                src={floaterImageUrl}
+                alt="Floater image"
+                width={288}
+                height={288}
+                unoptimized
+                className="w-full rounded object-cover"
+              />
+            )}
 
-          {floaterRows.length > 0 && (
-            <dl className="flex flex-col gap-2 text-sm">
-              {floaterRows.map((row) => (
-                <div key={row.id}>
-                  <dt className="font-medium text-muted-foreground">
-                    {row.label}
-                  </dt>
-                  <dd className="text-foreground">
-                    {row.content ? (
-                      <MarkdownRenderer
-                        sm
-                        serialSlug={serialSlug}
-                        pageTitles={pageTitles}
-                        chapterType={chapterType}
-                        wikiChapters={wikiChapters}
-                      >
-                        {row.content}
-                      </MarkdownRenderer>
-                    ) : (
-                      <Text as="span" muted>
-                        -
-                      </Text>
-                    )}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </aside>
-      )}
-
-      {sections.map((section, i) => (
-        <div key={section.id} className="group mb-6 last:mb-0">
-          {i > 0 && (
-            <>
-              <div className="flex items-center gap-2 mb-1">
-                <Text variant="h2">{section.name}</Text>
-                {showSuggestButton && (
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
-                    onClick={() => setShowSuggestionForm(true)}
-                  >
-                    <FilePenLine />
-                    <span className="sr-only">Suggest an edit</span>
-                  </Button>
-                )}
+            {infoboxContent && (
+              // Infobox fields are authored as a bold-only label paragraph
+              // followed by a value paragraph; pair them visually.
+              <div className="[&_p]:mb-1 [&_p:has(>strong:only-child)]:mt-3 [&_p:has(>strong:only-child)]:mb-0.5 [&_p:has(>strong:only-child)]:text-xs [&_p:has(>strong:only-child)]:uppercase [&_p:has(>strong:only-child)]:tracking-wide [&_p:has(>strong:only-child)]:text-muted-foreground [&>div>p:first-child]:mt-0">
+                <RefAwareMarkdown
+                  sectionKey="infobox"
+                  markdown={infoboxContent}
+                  sm
+                  hideRefList
+                  serialSlug={serialSlug}
+                  pageTitles={pageTitles}
+                  chapterType={chapterType}
+                  wikiChapters={wikiChapters}
+                />
               </div>
-              <hr className="border-border mb-3" />
-            </>
-          )}
-          {section.content ? (
-            <MarkdownRenderer
-              serialSlug={serialSlug}
-              pageTitles={pageTitles}
-              chapterType={chapterType}
-              wikiChapters={wikiChapters}
-            >
-              {section.content}
-            </MarkdownRenderer>
-          ) : (
-            <Text muted>No content for this chapter yet.</Text>
-          )}
-        </div>
-      ))}
-
-      {/* Suggestion form or status feedback */}
-      <div className="clear-right mt-4 flex flex-col gap-4">
-        {suggestionStatusBanner}
-
-        {showSuggestionForm && suggestionContext && (
-          <SuggestionForm
-            pageId={pageId}
-            allChapters={suggestionContext.allChapters}
-            readingChapterId={suggestionContext.readingChapterId}
-            wikiPages={suggestionContext.wikiPagesList}
-            wikiChapters={suggestionContext.wikiChaptersList}
-            chapterType={chapterType}
-            serialSlug={serialSlug}
-            initialSections={initialSections}
-            initialInfoboxSections={initialInfoboxSections}
-            onClose={() => setShowSuggestionForm(false)}
-          />
+            )}
+          </aside>
         )}
-      </div>
 
-      <div className="clear-right mt-6 pt-6 border-t border-border">
-        <div className="group flex items-center gap-2 mb-3">
-          <Text variant="h3">Sub-pages</Text>
-          {subPagesAdornment && (
-            <span className="opacity-0 group-hover:opacity-100 transition-opacity duration-150">
-              {subPagesAdornment}
-            </span>
-          )}
-        </div>
-        {childPages.length > 0 ? (
-          <div className="border border-border rounded-lg overflow-hidden max-w-sm">
-            <div className="border-b border-border">
-              <Input
-                type="search"
-                placeholder="Search sub-pages…"
-                value={subPageSearch}
-                onChange={(e) => setSubPageSearch(e.target.value)}
-                className="border-0 rounded-none focus-visible:ring-0 focus-visible:ring-offset-0 h-8 text-sm"
+        {(bodyNode || showSuggestButton) && (
+          <div className="group mb-6">
+            {showSuggestButton && (
+              <div className="flex justify-end mb-1 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => setShowSuggestionForm(true)}
+                >
+                  <FilePenLine />
+                  <span className="sr-only">Suggest an edit</span>
+                </Button>
+              </div>
+            )}
+            {bodyNode}
+          </div>
+        )}
+
+        {/* Suggestion form or status feedback */}
+        {showSuggestionArea && (
+          <div className="clear-right mt-4 flex flex-col gap-4">
+            {suggestionStatusBanner}
+
+            {showSuggestionForm && suggestionContext && (
+              <SuggestionForm
+                pageId={pageId}
+                allChapters={suggestionContext.allChapters}
+                readingChapterId={suggestionContext.readingChapterId}
+                wikiPages={suggestionContext.wikiPagesList}
+                wikiChapters={suggestionContext.wikiChaptersList}
+                chapterType={chapterType}
+                serialSlug={serialSlug}
+                initialContent={content}
+                initialContentLastUpdatedChapterIdx={
+                  contentLastUpdatedChapterIdx
+                }
+                initialInfoboxContent={infoboxContent}
+                initialInfoboxLastUpdatedChapterIdx={
+                  infoboxLastUpdatedChapterIdx
+                }
+                onClose={() => setShowSuggestionForm(false)}
+              />
+            )}
+          </div>
+        )}
+
+        <div className="clear-right mt-6 pt-6 border-t border-border">
+          <div className="group flex items-center gap-2 mb-3">
+            <Text variant="h3">{isHomePage ? "Browse" : "Sub-pages"}</Text>
+            {subPagesAdornment && (
+              <span className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150">
+                {subPagesAdornment}
+              </span>
+            )}
+          </div>
+          {isHomePage && childPages.length > 0 ? (
+            <CategoryCards childPages={childPages} serialSlug={serialSlug} />
+          ) : childPages.length > 0 ? (
+            <div className="border border-border rounded-lg overflow-hidden max-w-sm">
+              <div className="border-b border-border">
+                <Input
+                  type="search"
+                  placeholder="Search sub-pages…"
+                  value={subPageSearch}
+                  onChange={(e) => setSubPageSearch(e.target.value)}
+                  className="border-0 rounded-none focus-visible:ring-0 focus-visible:ring-offset-0 h-8 text-sm"
+                />
+              </div>
+              <SubPageList
+                childPages={childPages}
+                serialSlug={serialSlug}
+                search={subPageSearch}
               />
             </div>
-            <SubPageList
-              childPages={childPages}
-              serialSlug={serialSlug}
-              search={subPageSearch}
-            />
-          </div>
-        ) : (
-          <Text muted className="text-sm">
-            No sub-pages yet.
-          </Text>
-        )}
-        {suggestionContext?.isAdmin && (
-          <Link
-            href={`/${serialSlug}/new?parentPageId=${pageId}`}
-            className="mt-3 text-sm text-primary hover:underline inline-block"
-          >
-            + New page
-          </Link>
-        )}
+          ) : (
+            <Text muted className="text-sm">
+              No sub-pages yet.
+            </Text>
+          )}
+          {suggestionContext?.isAdmin && (
+            <Link
+              href={`/${serialSlug}/new?parentPageId=${pageId}`}
+              className="mt-3 text-sm text-primary hover:underline inline-block"
+            >
+              + New page
+            </Link>
+          )}
+        </div>
       </div>
-    </div>
+    </WikiPageRefsProvider>
   );
 }
