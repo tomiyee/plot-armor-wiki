@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { PenIcon } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import {
@@ -10,76 +11,34 @@ import {
   DialogBody,
 } from "@/components/ui/Dialog";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { SerialEditor } from "@/components/SerialEditor";
-import type { ChapterRow, Volume } from "@/types";
-import type { ChapterType, VolumeType } from "@/lib/serial-types";
-import type { BulkTocPayload } from "@/app/[serial]/actions";
+import type { SerialEditorProps } from "@/components/SerialEditor";
 
-type SerialEditorDialogProps = {
-  /** The serial's database ID, forwarded to SerialEditor. */
-  serialId: number;
-  /** Ordered list of volumes, forwarded to SerialEditor. */
-  volumes: Volume[];
-  /** Map from volume ID to its chapters, forwarded to SerialEditor. */
-  chaptersByVolume: Record<number, ChapterRow[]>;
-  /** Display label for an individual chapter (e.g. "Chapter", "Episode"). */
-  chapterType: ChapterType;
-  /** Display label for a volume group (e.g. "Volume", "Season"). */
-  volumeType: VolumeType;
-  /** The chapter the admin is currently reading; forwarded to SerialEditor as the initial "Writing as of" selection. */
-  readingChapterId?: number | null;
-  addChapterAction: (formData: FormData) => Promise<void>;
-  addVolumeAction: (formData: FormData) => Promise<void>;
-  deleteChapterAction: (formData: FormData) => Promise<void>;
-  deleteVolumeAction: (formData: FormData) => Promise<void>;
-  renameChapterAction: (formData: FormData) => Promise<void>;
-  renameVolumeAction: (formData: FormData) => Promise<void>;
-  reorderVolumesAction: (orderedVolumeIds: number[]) => Promise<void>;
-  reorderAllChaptersAction: (
-    volumeOrder: number[],
-    chaptersByVolumeId: Record<number, number[]>,
-  ) => Promise<void>;
-  updateSerialTypesAction: (formData: FormData) => Promise<void>;
-  bulkApplyTocAction: (payload: BulkTocPayload) => Promise<void>;
-};
+// The sidebar is on every serial route, so load the admin-only editor (and
+// dnd-kit) when the dialog opens instead of shipping it to every reader.
+const SerialEditor = dynamic(
+  () => import("@/components/SerialEditor").then((m) => m.SerialEditor),
+  { ssr: false },
+);
 
 /**
- * Pen-icon trigger + dialog shell for SerialEditor. Keeps "use client" isolated
- * so SerialTOCSidebar can remain a server component.
+ * Pen-icon trigger + dialog shell for SerialEditor; all props are forwarded to
+ * it. Keeps "use client" isolated so SerialTOCSidebar can remain a server
+ * component.
  */
-export function SerialEditorDialog(props: SerialEditorDialogProps) {
-  const {
-    serialId,
-    volumes,
-    chaptersByVolume,
-    chapterType,
-    volumeType,
-    readingChapterId = null,
-    addChapterAction,
-    addVolumeAction,
-    deleteChapterAction,
-    deleteVolumeAction,
-    renameChapterAction,
-    renameVolumeAction,
-    reorderVolumesAction,
-    reorderAllChaptersAction,
-    updateSerialTypesAction,
-    bulkApplyTocAction,
-  } = props;
+export function SerialEditorDialog(props: SerialEditorProps) {
+  const { chapterType, volumeType } = props;
 
   const [open, setOpen] = useState(false);
+  const editLabel = `Edit ${volumeType.toLowerCase()}s and ${chapterType.toLowerCase()}s`;
 
   return (
     <>
-      <Tooltip
-        content={`Edit ${volumeType.toLowerCase()}s and ${chapterType.toLowerCase()}s`}
-        side="right"
-      >
+      <Tooltip content={editLabel} side="right">
         <Button
           variant="ghost"
           size="icon-xs"
           onClick={() => setOpen(true)}
-          aria-label={`Edit ${volumeType.toLowerCase()}s and ${chapterType.toLowerCase()}s`}
+          aria-label={editLabel}
           className="text-muted-foreground hover:text-foreground hover:bg-transparent"
         >
           <PenIcon className="h-3 w-3" />
@@ -92,25 +51,8 @@ export function SerialEditorDialog(props: SerialEditorDialogProps) {
             {volumeType}s &amp; {chapterType}s
           </DialogTitle>
         </DialogHeader>
-        <DialogBody className="max-h-70vh">
-          <SerialEditor
-            serialId={serialId}
-            volumes={volumes}
-            chaptersByVolume={chaptersByVolume}
-            chapterType={chapterType}
-            volumeType={volumeType}
-            readingChapterId={readingChapterId}
-            addChapterAction={addChapterAction}
-            addVolumeAction={addVolumeAction}
-            deleteChapterAction={deleteChapterAction}
-            deleteVolumeAction={deleteVolumeAction}
-            renameChapterAction={renameChapterAction}
-            renameVolumeAction={renameVolumeAction}
-            reorderVolumesAction={reorderVolumesAction}
-            reorderAllChaptersAction={reorderAllChaptersAction}
-            updateSerialTypesAction={updateSerialTypesAction}
-            bulkApplyTocAction={bulkApplyTocAction}
-          />
+        <DialogBody>
+          <SerialEditor {...props} />
         </DialogBody>
       </Dialog>
     </>

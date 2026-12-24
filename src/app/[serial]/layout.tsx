@@ -49,7 +49,7 @@ export default async function SerialLayout(props: SerialLayoutProps) {
     isSerialAdmin(serial.id),
   ]);
 
-  // Every volume gets an entry (even empty ones) so SerialEditor can render it.
+  // Every volume gets an entry (even empty ones), as SerialEditor's prop type expects.
   const chaptersByVolume: Record<number, ChapterRow[]> = Object.fromEntries(
     volumeList.map((v) => [v.id, []]),
   );
@@ -122,7 +122,7 @@ export default async function SerialLayout(props: SerialLayoutProps) {
           resolves to the visible height, whatever sits above it (navbar, preview
           banner). A viewport calc would overshoot and make short pages scroll. */}
       <MainScrollArea as="div" className="flex items-start justify-center">
-        <aside className="sticky top-0 hidden h-full w-64 shrink-0 py-6 pl-4 md:block">
+        <aside className="sticky top-0 hidden h-full w-(--toc-sidebar-width) shrink-0 py-6 pl-4 md:block">
           <SerialTOCSidebar
             serialId={serial.id}
             serialSlug={serialSlug}
@@ -134,7 +134,7 @@ export default async function SerialLayout(props: SerialLayoutProps) {
             isAdmin={adminStatus}
           />
         </aside>
-        <div className="min-h-full min-w-0 flex-1 md:max-w-[calc(var(--content-width)-16rem)]">
+        <div className="min-h-full min-w-0 flex-1 md:max-w-[calc(var(--content-width)-var(--toc-sidebar-width))]">
           {children}
         </div>
       </MainScrollArea>

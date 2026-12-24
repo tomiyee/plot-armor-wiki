@@ -69,7 +69,6 @@ export default async function ChapterPage(props: ChapterPageProps) {
 
   const spoilered = chapter.idx > cutoffIdx;
 
-
   let synopsisContent = "";
   let wikiPages: { name: string; slug: string }[] = [];
   let groupedIntroductions: {

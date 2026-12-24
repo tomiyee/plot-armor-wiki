@@ -54,7 +54,7 @@
   --toc-border: #d4c4a8;
   /* Layout */
   --content-width: 64rem; /* 5xl = 64rem */
-  --navbar-height: 54px; /* min-h-13.5 (3.375rem) + 2×py-2 (1rem) ≈ 54px */
+  --toc-sidebar-width: 16rem;
 }
 
 .dark {
