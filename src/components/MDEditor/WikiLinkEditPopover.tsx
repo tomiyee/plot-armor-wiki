@@ -187,6 +187,7 @@ export function WikiLinkEditPopover(props: WikiLinkEditPopoverProps) {
             size="icon"
             onClick={onClose}
             className="size-6 shrink-0"
+            aria-label="Close"
           >
             <XIcon className="size-4" />
           </Button>

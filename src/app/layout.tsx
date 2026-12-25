@@ -41,6 +41,12 @@ export default function RootLayout(props: RootLayoutProps) {
             <TooltipProvider>
               <EditModeProvider>
                 <NavbarSerialProvider>
+                  <a
+                    href="#main-content"
+                    className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:shadow-md focus:ring-2 focus:ring-ring"
+                  >
+                    Skip to content
+                  </a>
                   <Navbar authSlot={<AuthControls />} />
                   <PreviewAuthBanner />
                   <div className="flex-1 min-h-0 overflow-hidden flex flex-col">

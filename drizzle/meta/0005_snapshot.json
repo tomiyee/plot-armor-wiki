@@ -1,5 +1,5 @@
 {
-  "id": "84fa868d-a0c3-48d7-806b-32c8ae1802c2",
+  "id": "db1e6c97-37a3-4eda-b259-fb74bb713777",
   "prevId": "e8d4c5e2-a293-4948-a280-f863358861c1",
   "version": "7",
   "dialect": "postgresql",
@@ -332,6 +332,144 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.page_content_revisions": {
+      "name": "page_content_revisions",
+      "schema": "",
+      "columns": {
+        "page_id": {
+          "name": "page_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "chapter_id": {
+          "name": "chapter_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content": {
+          "name": "content",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "page_content_revisions_page_id_pages_id_fk": {
+          "name": "page_content_revisions_page_id_pages_id_fk",
+          "tableFrom": "page_content_revisions",
+          "tableTo": "pages",
+          "columnsFrom": [
+            "page_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "page_content_revisions_chapter_id_chapters_id_fk": {
+          "name": "page_content_revisions_chapter_id_chapters_id_fk",
+          "tableFrom": "page_content_revisions",
+          "tableTo": "chapters",
+          "columnsFrom": [
+            "chapter_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "page_content_revisions_page_id_chapter_id_pk": {
+          "name": "page_content_revisions_page_id_chapter_id_pk",
+          "columns": [
+            "page_id",
+            "chapter_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.page_infobox_content_revisions": {
+      "name": "page_infobox_content_revisions",
+      "schema": "",
+      "columns": {
+        "page_id": {
+          "name": "page_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "chapter_id": {
+          "name": "chapter_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content": {
+          "name": "content",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "image_url": {
+          "name": "image_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "page_infobox_content_revisions_page_id_pages_id_fk": {
+          "name": "page_infobox_content_revisions_page_id_pages_id_fk",
+          "tableFrom": "page_infobox_content_revisions",
+          "tableTo": "pages",
+          "columnsFrom": [
+            "page_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "page_infobox_content_revisions_chapter_id_chapters_id_fk": {
+          "name": "page_infobox_content_revisions_chapter_id_chapters_id_fk",
+          "tableFrom": "page_infobox_content_revisions",
+          "tableTo": "chapters",
+          "columnsFrom": [
+            "chapter_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "page_infobox_content_revisions_page_id_chapter_id_pk": {
+          "name": "page_infobox_content_revisions_page_id_chapter_id_pk",
+          "columns": [
+            "page_id",
+            "chapter_id"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -1002,6 +1140,18 @@
           "primaryKey": false,
           "notNull": true
         },
+        "proposed_content": {
+          "name": "proposed_content",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "proposed_infobox_content": {
+          "name": "proposed_infobox_content",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp",
@@ -1392,53 +1542,6 @@
           "columns": [
             "serial_id",
             "display_order"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.serial_searchable_infobox_labels": {
-      "name": "serial_searchable_infobox_labels",
-      "schema": "",
-      "columns": {
-        "serial_id": {
-          "name": "serial_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "label": {
-          "name": "label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "serial_searchable_infobox_labels_serial_id_serials_id_fk": {
-          "name": "serial_searchable_infobox_labels_serial_id_serials_id_fk",
-          "tableFrom": "serial_searchable_infobox_labels",
-          "tableTo": "serials",
-          "columnsFrom": [
-            "serial_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "serial_searchable_infobox_labels_serial_id_label_pk": {
-          "name": "serial_searchable_infobox_labels_serial_id_label_pk",
-          "columns": [
-            "serial_id",
-            "label"
           ]
         }
       },

@@ -257,7 +257,7 @@ Templates may define:
 
 ### Searchable infobox labels
 
-Admins can mark specific infobox row labels as searchable at the serial level via the `serial_searchable_infobox_labels` table. When a label is marked searchable, the full-text search (`searchPagesByNameAtIdx`) extends its matching to the content of any page infobox row with that label (at the reader's chapter cutoff), in addition to matching on page names.
+Admins can mark specific infobox row labels as searchable at the serial level via the `serial_searchable_infobox_labels` table. Labels are parsed from each page's infobox markdown. When a label is marked searchable, the page search (`searchPagesByNameAtIdx`) extends its matching to the content of any page infobox row with that label (at the reader's chapter cutoff), in addition to matching on page names.
 
 ## Usage
 

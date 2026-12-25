@@ -5,6 +5,8 @@
   "packageManager": "pnpm@9.10.0",
   "scripts": {
     "dev": "node scripts/dev.js",
+    "dev:prod": "node scripts/dev.js --db=prod",
+    "dev:dev": "node scripts/dev.js --db=dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -24,6 +26,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
+    "diff": "8.0.2",
     "drizzle-orm": "^0.45.2",
     "lexical": "^0.35.0",
     "lucide-react": "^1.11.0",
@@ -35,6 +38,7 @@
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-markdown": "^10.1.0",
+    "rehype-raw": "^7.0.0",
     "remark-gfm": "^4.0.1",
     "shadcn": "^4.4.0",
     "tailwind-merge": "^3.5.0",
@@ -51,6 +55,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.2.4",
     "tailwindcss": "^4",
+    "tsx": "^4.23.8",
     "typescript": "^5"
   }
 }

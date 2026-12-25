@@ -4,25 +4,33 @@ import {
   pages,
   pageTitles,
   pageRelationships,
-  pageSections,
-  pageSectionRevisions,
-  pageInfoboxSections,
-  pageInfoboxRevisions,
-  pageInfoboxImageRevisions,
-  serialSearchableInfoboxLabels,
+  pageContentRevisions,
+  pageInfoboxContentRevisions,
   volumes,
 } from "@/db/schema";
-import { and, asc, desc, eq, exists, ilike, inArray, isNotNull, isNull, lte, max, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  max,
+  or,
+} from "drizzle-orm";
+import { fetchSerialSearchableLabels } from "@/data/serials/queries";
+import { extractInfoboxFields } from "@/lib/infobox-fields";
 import type {
   PageStub,
   SerialPageStub,
   ParentPageStub,
   WikiPageRow,
   DeletedPageStub,
-  PageSectionAtIdx,
+  PageContentAtIdx,
   PageInfoboxAtIdx,
-  InfoboxSectionStructure,
-  InfoboxRowAtIdx,
   ChildPageStub,
   PageTitleEntry,
   PageTitlesAtIdx,
@@ -127,75 +135,65 @@ export async function resolveHasChildrenSet(
 }
 
 /**
- * Returns the Drizzle subquery that, for each section of `pageId`, finds the
- * highest `chapters.idx` ≤ `cutoffIdx` at which a revision exists. Callers
- * join this subquery to `pageSectionRevisions` + `chapters` to obtain the
- * chapter-versioned content at the reader's cutoff.
+ * Returns the Drizzle subquery for the highest `chapters.idx` ≤ `cutoffIdx`
+ * at which a body-content revision exists for `pageId`. Callers join this to
+ * `pageContentRevisions` + `chapters` to obtain the chapter-versioned body at
+ * the reader's cutoff. Since a page now has a single body field, this
+ * resolves to at most one row (unlike the old per-section grouped subquery).
  *
  * Returns a subquery object — callers must await their own `db.select(…).from(…)
  * .innerJoin(sq, …)` call. This keeps the helper composable with different
  * outer SELECT projections.
  *
  * @example
- * const sq = sectionMaxIdxSq(pageId, cutoffIdx);
- * const rows = await db
- *   .select({ sectionId: pageSectionRevisions.sectionId, content: pageSectionRevisions.content })
- *   .from(pageSectionRevisions)
- *   .innerJoin(chapters, eq(pageSectionRevisions.chapterId, chapters.id))
- *   .innerJoin(sq, and(eq(pageSectionRevisions.sectionId, sq.sectionId), eq(chapters.idx, sq.maxIdx)))
- *   .where(eq(pageSectionRevisions.pageId, pageId));
+ * const sq = pageContentMaxIdxSq(pageId, cutoffIdx);
+ * const [row] = await db
+ *   .select({ content: pageContentRevisions.content })
+ *   .from(pageContentRevisions)
+ *   .innerJoin(chapters, eq(pageContentRevisions.chapterId, chapters.id))
+ *   .innerJoin(sq, eq(chapters.idx, sq.maxIdx))
+ *   .where(eq(pageContentRevisions.pageId, pageId));
  */
-export function sectionMaxIdxSq(pageId: number, cutoffIdx: number) {
+export function pageContentMaxIdxSq(pageId: number, cutoffIdx: number) {
   return db
-    .select({
-      sectionId: pageSectionRevisions.sectionId,
-      maxIdx: max(chapters.idx).as("max_idx"),
-    })
-    .from(pageSectionRevisions)
-    .innerJoin(chapters, eq(pageSectionRevisions.chapterId, chapters.id))
+    .select({ maxIdx: max(chapters.idx).as("max_idx") })
+    .from(pageContentRevisions)
+    .innerJoin(chapters, eq(pageContentRevisions.chapterId, chapters.id))
     .where(
-      and(
-        eq(pageSectionRevisions.pageId, pageId),
-        lte(chapters.idx, cutoffIdx),
-      ),
+      and(eq(pageContentRevisions.pageId, pageId), lte(chapters.idx, cutoffIdx)),
     )
-    .groupBy(pageSectionRevisions.sectionId)
-    .as("section_max_idx_sq");
+    .as("page_content_max_idx_sq");
 }
 
 /**
- * Returns the Drizzle subquery that, for each infobox row of `pageId`, finds
- * the highest `chapters.idx` ≤ `cutoffIdx` at which a revision exists. Callers
- * join this to `pageInfoboxRevisions` + `chapters` to get chapter-versioned
- * infobox content.
+ * Returns the Drizzle subquery for the highest `chapters.idx` ≤ `cutoffIdx`
+ * at which an infobox revision exists for `pageId`. Callers join this to
+ * `pageInfoboxContentRevisions` + `chapters` to get chapter-versioned infobox
+ * content + image at the reader's cutoff.
  *
  * Returns a subquery object — callers must await their own query.
  *
  * @example
- * const sq = infoboxRowMaxIdxSq(pageId, cutoffIdx);
- * const rows = await db
- *   .select({ infoboxSectionId: pageInfoboxRevisions.infoboxSectionId, content: pageInfoboxRevisions.content })
- *   .from(pageInfoboxRevisions)
- *   .innerJoin(chapters, eq(pageInfoboxRevisions.chapterId, chapters.id))
- *   .innerJoin(sq, and(eq(pageInfoboxRevisions.infoboxSectionId, sq.infoboxSectionId), eq(chapters.idx, sq.maxIdx)))
- *   .where(eq(pageInfoboxRevisions.pageId, pageId));
+ * const sq = pageInfoboxMaxIdxSq(pageId, cutoffIdx);
+ * const [row] = await db
+ *   .select({ content: pageInfoboxContentRevisions.content })
+ *   .from(pageInfoboxContentRevisions)
+ *   .innerJoin(chapters, eq(pageInfoboxContentRevisions.chapterId, chapters.id))
+ *   .innerJoin(sq, eq(chapters.idx, sq.maxIdx))
+ *   .where(eq(pageInfoboxContentRevisions.pageId, pageId));
  */
-export function infoboxRowMaxIdxSq(pageId: number, cutoffIdx: number) {
+export function pageInfoboxMaxIdxSq(pageId: number, cutoffIdx: number) {
   return db
-    .select({
-      infoboxSectionId: pageInfoboxRevisions.infoboxSectionId,
-      maxIdx: max(chapters.idx).as("max_idx"),
-    })
-    .from(pageInfoboxRevisions)
-    .innerJoin(chapters, eq(pageInfoboxRevisions.chapterId, chapters.id))
+    .select({ maxIdx: max(chapters.idx).as("max_idx") })
+    .from(pageInfoboxContentRevisions)
+    .innerJoin(chapters, eq(pageInfoboxContentRevisions.chapterId, chapters.id))
     .where(
       and(
-        eq(pageInfoboxRevisions.pageId, pageId),
+        eq(pageInfoboxContentRevisions.pageId, pageId),
         lte(chapters.idx, cutoffIdx),
       ),
     )
-    .groupBy(pageInfoboxRevisions.infoboxSectionId)
-    .as("infobox_row_max_idx_sq");
+    .as("page_infobox_max_idx_sq");
 }
 
 /**
@@ -246,9 +244,14 @@ export function childRelMaxIdxSq(parentPageId: number, cutoffIdx: number) {
 export async function fetchSerialPagesAtIdx(
   serialId: number,
   cutoffIdx: number,
-): Promise<PageStub[]> {
+): Promise<(PageStub & { introIdx: number | null })[]> {
   return db
-    .select({ id: pages.id, name: pages.name, slug: pages.slug })
+    .select({
+      id: pages.id,
+      name: pages.name,
+      slug: pages.slug,
+      introIdx: chapters.idx,
+    })
     .from(pages)
     .leftJoin(chapters, eq(pages.introChapterId, chapters.id))
     .where(
@@ -290,7 +293,12 @@ export async function fetchActiveParentPagesAtIdx(
     .as("parent_rel_max_idx_sq");
 
   return db
-    .select({ id: pages.id, name: pages.name, slug: pages.slug })
+    .select({
+      id: pages.id,
+      name: pages.name,
+      slug: pages.slug,
+      isHomePage: pages.isHomePage,
+    })
     .from(pageRelationships)
     .innerJoin(pages, eq(pageRelationships.parentPageId, pages.id))
     .innerJoin(chapters, eq(pageRelationships.chapterId, chapters.id))
@@ -341,45 +349,6 @@ export async function fetchSerialHomePage(
 }
 
 /**
- * Returns the active, immediate child pages of `homePageId` with no chapter
- * cutoff applied. Used exclusively by the navbar dropdown, which should show
- * all current top-level categories regardless of the reader's reading position.
- *
- * Applies `PG_INT_MAX` as the cutoff so the max-idx subquery finds the latest
- * relationship revision across all chapters, then filters to `isActive = true`.
- */
-export async function getHomePageChildren(
-  homePageId: number,
-): Promise<PageStub[]> {
-  const relMaxIdxSq = childRelMaxIdxSq(homePageId, PG_INT_MAX);
-
-  return db
-    .select({
-      id: pages.id,
-      name: pages.name,
-      slug: pages.slug,
-    })
-    .from(pageRelationships)
-    .innerJoin(pages, eq(pageRelationships.childPageId, pages.id))
-    .innerJoin(chapters, eq(pageRelationships.chapterId, chapters.id))
-    .innerJoin(
-      relMaxIdxSq,
-      and(
-        eq(pageRelationships.childPageId, relMaxIdxSq.childPageId),
-        eq(chapters.idx, relMaxIdxSq.maxIdx),
-      ),
-    )
-    .where(
-      and(
-        eq(pageRelationships.parentPageId, homePageId),
-        eq(pageRelationships.isActive, true),
-        isNull(pages.deletedAt),
-      ),
-    )
-    .orderBy(asc(pages.name));
-}
-
-/**
  * Returns all soft-deleted pages for a serial, ordered newest deletion first.
  * Only call this after confirming the caller is an admin — this function has no
  * auth check itself.
@@ -402,158 +371,59 @@ export async function fetchDeletedPages(
 }
 
 /**
- * Fetches all active sections for a page and their chapter-versioned content at `cutoffIdx`.
- * Runs two queries in parallel: section structure (wall-clock) + section revisions (chapter-versioned).
- *
- * The returned array is ordered by `displayOrder` and combines both structure and content
- * so callers can derive both the edit-mode panel rows and the reader-facing section list
- * from one call.
+ * Fetches a page's merged body content at `cutoffIdx` - the highest-idx
+ * revision at or before the reader's cutoff, or an empty result when no
+ * revision exists yet.
  */
-export async function fetchPageSectionsAtIdx(
+export async function fetchPageContentAtIdx(
   pageId: number,
   cutoffIdx: number,
-): Promise<PageSectionAtIdx[]> {
-  const maxIdxSq = sectionMaxIdxSq(pageId, cutoffIdx);
+): Promise<PageContentAtIdx> {
+  const maxIdxSq = pageContentMaxIdxSq(pageId, cutoffIdx);
 
-  const [activeSections, sectionVersions] = await Promise.all([
-    db
-      .select({
-        id: pageSections.id,
-        name: pageSections.name,
-        displayOrder: pageSections.displayOrder,
-      })
-      .from(pageSections)
-      .where(
-        and(eq(pageSections.pageId, pageId), isNull(pageSections.deletedAt)),
-      )
-      .orderBy(asc(pageSections.displayOrder)),
-    db
-      .select({
-        sectionId: pageSectionRevisions.sectionId,
-        content: pageSectionRevisions.content,
-        chapterIdx: chapters.idx,
-      })
-      .from(pageSectionRevisions)
-      .innerJoin(chapters, eq(pageSectionRevisions.chapterId, chapters.id))
-      .innerJoin(
-        maxIdxSq,
-        and(
-          eq(pageSectionRevisions.sectionId, maxIdxSq.sectionId),
-          eq(chapters.idx, maxIdxSq.maxIdx),
-        ),
-      )
-      .where(eq(pageSectionRevisions.pageId, pageId)),
-  ]);
+  const [row] = await db
+    .select({ content: pageContentRevisions.content, chapterIdx: chapters.idx })
+    .from(pageContentRevisions)
+    .innerJoin(chapters, eq(pageContentRevisions.chapterId, chapters.id))
+    .innerJoin(maxIdxSq, eq(chapters.idx, maxIdxSq.maxIdx))
+    .where(eq(pageContentRevisions.pageId, pageId))
+    .limit(1);
 
-  const versionBySectionId = new Map(
-    sectionVersions.map((v) => [
-      v.sectionId,
-      { content: v.content, chapterIdx: v.chapterIdx },
-    ]),
-  );
-
-  return activeSections.map((s) => {
-    const v = versionBySectionId.get(s.id);
-    return {
-      id: s.id,
-      name: s.name,
-      displayOrder: s.displayOrder,
-      content: v?.content ?? "",
-      lastUpdatedChapterIdx: v?.chapterIdx ?? null,
-    };
-  });
+  return {
+    content: row?.content ?? "",
+    lastUpdatedChapterIdx: row?.chapterIdx ?? null,
+  };
 }
 
 /**
- * Fetches the complete infobox data for a page at `cutoffIdx`: the wall-clock-versioned
- * row structure, the chapter-versioned floater image URL, and the chapter-versioned row content.
- *
- * When the page has no active infobox rows, returns an empty result with
- * `floaterImageUrl: undefined` so callers can skip infobox rendering entirely.
+ * Fetches a page's merged infobox content + image at `cutoffIdx`. "Has an
+ * infobox" is derived, not stored: callers should check
+ * `lastUpdatedChapterIdx !== null` rather than any structural flag - a
+ * revision only exists when the page had non-empty infobox content or an
+ * image at some point at or before the cutoff.
  */
 export async function fetchPageInfoboxAtIdx(
   pageId: number,
   cutoffIdx: number,
 ): Promise<PageInfoboxAtIdx> {
-  const activeInfoboxRows = await db
+  const maxIdxSq = pageInfoboxMaxIdxSq(pageId, cutoffIdx);
+
+  const [row] = await db
     .select({
-      id: pageInfoboxSections.id,
-      label: pageInfoboxSections.label,
-      displayOrder: pageInfoboxSections.displayOrder,
+      content: pageInfoboxContentRevisions.content,
+      imageUrl: pageInfoboxContentRevisions.imageUrl,
+      chapterIdx: chapters.idx,
     })
-    .from(pageInfoboxSections)
-    .where(
-      and(
-        eq(pageInfoboxSections.pageId, pageId),
-        isNull(pageInfoboxSections.deletedAt),
-      ),
-    )
-    .orderBy(asc(pageInfoboxSections.displayOrder));
-
-  if (activeInfoboxRows.length === 0) {
-    return {
-      structure: activeInfoboxRows as InfoboxSectionStructure[],
-      floaterImageUrl: undefined,
-      rows: [],
-    };
-  }
-
-  const floaterMaxIdxSq = db
-    .select({ maxIdx: max(chapters.idx).as("max_idx") })
-    .from(pageInfoboxImageRevisions)
-    .innerJoin(chapters, eq(pageInfoboxImageRevisions.chapterId, chapters.id))
-    .where(
-      and(
-        eq(pageInfoboxImageRevisions.pageId, pageId),
-        lte(chapters.idx, cutoffIdx),
-      ),
-    )
-    .as("floater_max_idx_sq");
-
-  const ibRowMaxIdxSq = infoboxRowMaxIdxSq(pageId, cutoffIdx);
-
-  const [[floaterVersion], infoboxRowVersions] = await Promise.all([
-    db
-      .select({ imageUrl: pageInfoboxImageRevisions.imageUrl })
-      .from(pageInfoboxImageRevisions)
-      .innerJoin(chapters, eq(pageInfoboxImageRevisions.chapterId, chapters.id))
-      .innerJoin(floaterMaxIdxSq, eq(chapters.idx, floaterMaxIdxSq.maxIdx))
-      .where(eq(pageInfoboxImageRevisions.pageId, pageId))
-      .limit(1),
-    db
-      .select({
-        infoboxSectionId: pageInfoboxRevisions.infoboxSectionId,
-        content: pageInfoboxRevisions.content,
-      })
-      .from(pageInfoboxRevisions)
-      .innerJoin(chapters, eq(pageInfoboxRevisions.chapterId, chapters.id))
-      .innerJoin(
-        ibRowMaxIdxSq,
-        and(
-          eq(
-            pageInfoboxRevisions.infoboxSectionId,
-            ibRowMaxIdxSq.infoboxSectionId,
-          ),
-          eq(chapters.idx, ibRowMaxIdxSq.maxIdx),
-        ),
-      )
-      .where(eq(pageInfoboxRevisions.pageId, pageId)),
-  ]);
-
-  const rowContentMap = new Map(
-    infoboxRowVersions.map((v) => [v.infoboxSectionId, v.content]),
-  );
-
-  const rows: InfoboxRowAtIdx[] = activeInfoboxRows.map((r) => ({
-    id: r.id,
-    label: r.label,
-    content: rowContentMap.get(r.id) ?? "",
-  }));
+    .from(pageInfoboxContentRevisions)
+    .innerJoin(chapters, eq(pageInfoboxContentRevisions.chapterId, chapters.id))
+    .innerJoin(maxIdxSq, eq(chapters.idx, maxIdxSq.maxIdx))
+    .where(eq(pageInfoboxContentRevisions.pageId, pageId))
+    .limit(1);
 
   return {
-    structure: activeInfoboxRows,
-    floaterImageUrl: floaterVersion?.imageUrl ?? null,
-    rows,
+    content: row?.content ?? "",
+    imageUrl: row?.imageUrl ?? null,
+    lastUpdatedChapterIdx: row?.chapterIdx ?? null,
   };
 }
 
@@ -604,13 +474,15 @@ export async function fetchPageChildPagesAtIdx(
     resolveHasChildrenSet(childPageIds, cutoffIdx),
   ]);
 
-  return activeChildPages.map((r) => ({
-    id: r.id,
-    name: r.name,
-    slug: r.slug,
-    title: childTitleMap.get(r.id) ?? r.name,
-    hasChildren: hasChildrenSet.has(r.id),
-  }));
+  return activeChildPages
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      slug: r.slug,
+      title: childTitleMap.get(r.id) ?? r.name,
+      hasChildren: hasChildrenSet.has(r.id),
+    }))
+    .sort((a, b) => a.title.localeCompare(b.title));
 }
 
 /**
@@ -694,12 +566,64 @@ export async function fetchPageTitleEntriesAtIdx(
 export const SEARCH_RESULT_LIMIT = 20;
 
 /**
- * Returns up to 20 visible, non-home pages whose canonical name — or any
- * infobox row whose label is in `serial_searchable_infobox_labels` for this
- * serial — matches `query` (case-insensitive substring) at `cutoffIdx`.
- * Returns an empty array when `query` is blank.
+ * Returns IDs of pages in a serial with a searchable infobox row whose value
+ * contains `query` at `cutoffIdx`. SQL picks each page's latest visible revision
+ * and prefilters on the raw markdown; rows are then parsed here because labels
+ * only exist inside the markdown.
+ */
+async function findPageIdsByInfoboxValue(
+  serialId: number,
+  cutoffIdx: number,
+  query: string,
+  pattern: string,
+): Promise<number[]> {
+  const searchable = new Set(await fetchSerialSearchableLabels(serialId));
+  if (searchable.size === 0) return [];
+
+  // The ILIKE must stay outside this subquery: filtering before DISTINCT ON
+  // would match superseded revisions.
+  const latest = db
+    .selectDistinctOn([pageInfoboxContentRevisions.pageId], {
+      pageId: pageInfoboxContentRevisions.pageId,
+      content: pageInfoboxContentRevisions.content,
+    })
+    .from(pageInfoboxContentRevisions)
+    .innerJoin(chapters, eq(pageInfoboxContentRevisions.chapterId, chapters.id))
+    .innerJoin(pages, eq(pageInfoboxContentRevisions.pageId, pages.id))
+    .where(
+      and(
+        eq(pages.serialId, serialId),
+        isNull(pages.deletedAt),
+        lte(chapters.idx, cutoffIdx),
+      ),
+    )
+    .orderBy(pageInfoboxContentRevisions.pageId, desc(chapters.idx))
+    .as("latest_infobox");
+
+  const rows = await db
+    .select()
+    .from(latest)
+    .where(ilike(latest.content, pattern));
+
+  const needle = query.toLowerCase();
+  return rows
+    .filter(({ content }) =>
+      extractInfoboxFields(content ?? "").some(
+        ({ label, value }) =>
+          searchable.has(label) && value.toLowerCase().includes(needle),
+      ),
+    )
+    .map(({ pageId }) => pageId);
+}
+
+/**
+ * Returns up to 20 visible, non-home pages whose canonical name — or any infobox
+ * row whose label is in `serial_searchable_infobox_labels` for this serial —
+ * matches `query` (case-insensitive substring) at `cutoffIdx`. Returns an empty
+ * array when `query` is blank.
  *
- * Spoiler rule: pages with an intro chapter index beyond `cutoffIdx` are excluded.
+ * Spoiler rule: pages with an intro chapter index beyond `cutoffIdx` are excluded
+ * (same filter as `fetchSearchablePagesAtIdx`).
  *
  * Does NOT resolve chapter-versioned titles — call `resolvePageTitlesAtIdx` on the
  * returned IDs and fall back to `name` when no title row exists.
@@ -712,55 +636,12 @@ export async function searchPagesByNameAtIdx(
   const trimmed = query.trim();
   if (!trimmed) return [];
 
-  const escaped = trimmed.replace(/[\\%_]/g, '\\$&');
-  const pattern = `%${escaped}%`;
-
-  // Subquery: does this page have a searchable infobox row matching the query?
-  // A row is searchable when its label appears in serial_searchable_infobox_labels.
-  // Raw SQL for the max-idx scalar to avoid Drizzle alias collisions with the
-  // outer `chapters` join.
-  const infoboxSearchExists = exists(
-    db
-      .select({ one: pageInfoboxSections.id })
-      .from(pageInfoboxSections)
-      .innerJoin(
-        serialSearchableInfoboxLabels,
-        and(
-          eq(serialSearchableInfoboxLabels.label, pageInfoboxSections.label),
-          eq(serialSearchableInfoboxLabels.serialId, serialId),
-        ),
-      )
-      .innerJoin(
-        pageInfoboxRevisions,
-        and(
-          eq(pageInfoboxRevisions.pageId, pageInfoboxSections.pageId),
-          eq(pageInfoboxRevisions.infoboxSectionId, pageInfoboxSections.id),
-        ),
-      )
-      .innerJoin(
-        chapters,
-        and(
-          eq(chapters.id, pageInfoboxRevisions.chapterId),
-          lte(chapters.idx, cutoffIdx),
-        ),
-      )
-      .where(
-        and(
-          eq(pageInfoboxSections.pageId, pages.id),
-          isNull(pageInfoboxSections.deletedAt),
-          ilike(pageInfoboxRevisions.content, pattern),
-          eq(
-            chapters.idx,
-            sql<number>`(
-              SELECT MAX(c2.idx)
-              FROM page_infobox_revisions pir2
-              JOIN chapters c2 ON c2.id = pir2.chapter_id AND c2.idx <= ${cutoffIdx}
-              WHERE pir2.page_id = ${pageInfoboxSections.pageId}
-                AND pir2.infobox_section_id = ${pageInfoboxSections.id}
-            )`,
-          ),
-        ),
-      ),
+  const pattern = `%${trimmed.replace(/[\\%_]/g, "\\$&")}%`;
+  const infoboxPageIds = await findPageIdsByInfoboxValue(
+    serialId,
+    cutoffIdx,
+    trimmed,
+    pattern,
   );
 
   return db
@@ -773,7 +654,7 @@ export async function searchPagesByNameAtIdx(
         eq(pages.isHomePage, false),
         isNull(pages.deletedAt),
         or(isNull(pages.introChapterId), lte(chapters.idx, cutoffIdx)),
-        or(ilike(pages.name, pattern), infoboxSearchExists),
+        or(ilike(pages.name, pattern), inArray(pages.id, infoboxPageIds)),
       ),
     )
     .orderBy(asc(pages.name))
@@ -839,42 +720,6 @@ export async function fetchAllSerialPageStubs(
 }
 
 /**
- * Returns the content of the first active section for `pageId` at `cutoffIdx`,
- * or an empty string when no section/revision exists. Used by wiki-link hover
- * previews to show a short excerpt without fetching all sections.
- */
-export async function fetchFirstSectionAtIdx(
-  pageId: number,
-  cutoffIdx: number,
-): Promise<string> {
-  const secMaxIdxSq = sectionMaxIdxSq(pageId, cutoffIdx);
-  const [firstSection] = await db
-    .select({ content: pageSectionRevisions.content })
-    .from(pageSectionRevisions)
-    .innerJoin(chapters, eq(pageSectionRevisions.chapterId, chapters.id))
-    .innerJoin(
-      pageSections,
-      eq(pageSectionRevisions.sectionId, pageSections.id),
-    )
-    .innerJoin(
-      secMaxIdxSq,
-      and(
-        eq(pageSectionRevisions.sectionId, secMaxIdxSq.sectionId),
-        eq(chapters.idx, secMaxIdxSq.maxIdx),
-      ),
-    )
-    .where(
-      and(
-        eq(pageSectionRevisions.pageId, pageId),
-        isNull(pageSections.deletedAt),
-      ),
-    )
-    .orderBy(asc(pageSections.displayOrder))
-    .limit(1);
-  return firstSection?.content ?? "";
-}
-
-/**
  * Returns all non-deleted pages for a serial ordered by name, including their
  * `introChapterId` so callers can apply a chapter cutoff filter client-side or
  * in a subsequent query.
@@ -925,9 +770,14 @@ export async function fetchPageSerialId(
 export async function fetchSearchablePagesAtIdx(
   serialId: number,
   cutoffIdx: number,
-): Promise<PageStub[]> {
+): Promise<(PageStub & { introIdx: number | null })[]> {
   return db
-    .select({ id: pages.id, name: pages.name, slug: pages.slug })
+    .select({
+      id: pages.id,
+      name: pages.name,
+      slug: pages.slug,
+      introIdx: chapters.idx,
+    })
     .from(pages)
     .leftJoin(chapters, eq(pages.introChapterId, chapters.id))
     .where(

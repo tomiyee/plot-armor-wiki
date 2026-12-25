@@ -12,11 +12,9 @@ import {
   fetchSerialPagesAtIdx,
   fetchPagesIntroducedInChapter,
 } from "@/data/pages/queries";
-import type { ChapterRow } from "@/types";
 import { Text } from "@/components/ui/Text";
 import { Box } from "@/components/ui/Box";
 import { PageContainer } from "@/components/ui/PageContainer";
-import { SerialTOCSidebar } from "@/components/SerialTOCSidebar";
 import { ChapterSynopsisEditor } from "./ChapterSynopsisEditor";
 import { saveChapterSynopsis } from "./actions";
 import { EditModeAdminSetter } from "@/contexts/EditModeContext";
@@ -28,18 +26,6 @@ import {
   getPendingSynopsisSuggestions,
 } from "./synopsisSuggestionActions";
 import type { SuggestionStatus } from "@/types";
-import {
-  addChapter,
-  addVolume,
-  deleteChapter,
-  deleteVolume,
-  renameChapter,
-  renameVolume,
-  reorderVolumes,
-  reorderAllChapters,
-  updateSerialTypes,
-  bulkApplyToc,
-} from "../../actions";
 
 interface ChapterPageProps {
   /** Next.js dynamic route params: `serial` slug and `chapterIdx` string. */
@@ -69,14 +55,6 @@ export default async function ChapterPage(props: ChapterPageProps) {
       getSerialVolumesAndChapters(serial.id),
     ]);
 
-  const chaptersByVolume: Record<number, ChapterRow[]> = {};
-  volumeList.forEach((v) => {
-    chaptersByVolume[v.id] = [];
-  });
-  chapterList.forEach((c) => {
-    chaptersByVolume[c.volumeId]?.push(c);
-  });
-
   const chapter = await getChapterBySerialAndIdx(serial.id, chapterIdx);
 
   if (!chapter) {
@@ -90,17 +68,6 @@ export default async function ChapterPage(props: ChapterPageProps) {
   const { cutoffIdx } = await getChapterCutoff(serial.id);
 
   const spoilered = chapter.idx > cutoffIdx;
-
-  const addChapterForSerial = addChapter.bind(null, serial.id);
-  const addVolumeForSerial = addVolume.bind(null, serial.id);
-  const deleteChapterForSerial = deleteChapter.bind(null, serial.id);
-  const deleteVolumeForSerial = deleteVolume.bind(null, serial.id);
-  const renameChapterForSerial = renameChapter.bind(null, serial.id);
-  const renameVolumeForSerial = renameVolume.bind(null, serial.id);
-  const reorderVolumesForSerial = reorderVolumes.bind(null, serial.id);
-  const reorderAllChaptersForSerial = reorderAllChapters.bind(null, serial.id);
-  const updateSerialTypesForSerial = updateSerialTypes.bind(null, serial.id);
-  const bulkApplyTocForSerial = bulkApplyToc.bind(null, serial.id);
 
   let synopsisContent = "";
   let wikiPages: { name: string; slug: string }[] = [];
@@ -170,7 +137,10 @@ export default async function ChapterPage(props: ChapterPageProps) {
     pendingSynopsisSuggestions = pendingSuggestions;
   }
 
-  const wikiChapters = chapterList.map((c) => ({
+  // A synopsis may only reference chapters up to the one it describes.
+  const wikiChapters = chapterList
+    .filter((c) => c.idx <= chapter.idx)
+    .map((c) => ({
     name: c.displayName,
     idx: c.idx,
   }));
@@ -178,148 +148,120 @@ export default async function ChapterPage(props: ChapterPageProps) {
   return (
     <main>
       <EditModeAdminSetter isAdmin={isAdmin} />
-      <div className="max-w-(--content-width) mx-auto w-full px-4 py-6 flex gap-6">
-        {/* Left sidebar - sticky, independent scroll, desktop only */}
-        <aside className="hidden md:block w-56 shrink-0">
-          <div className="sticky top-6 overflow-y-auto max-h-[calc(var(--scroll-area-h)-1.5rem)] pr-1">
-            <SerialTOCSidebar
-              serialId={serial.id}
-              serialSlug={serialSlug}
-              volumes={volumeList}
-              chaptersByVolume={chaptersByVolume}
-              chapterType={serial.chapterType}
-              volumeType={serial.volumeType}
-              addChapterAction={addChapterForSerial}
-              addVolumeAction={addVolumeForSerial}
-              deleteChapterAction={deleteChapterForSerial}
-              deleteVolumeAction={deleteVolumeForSerial}
-              renameChapterAction={renameChapterForSerial}
-              renameVolumeAction={renameVolumeForSerial}
-              reorderVolumesAction={reorderVolumesForSerial}
-              reorderAllChaptersAction={reorderAllChaptersForSerial}
-              updateSerialTypesAction={updateSerialTypesForSerial}
-              bulkApplyTocAction={bulkApplyTocForSerial}
-              isAdmin={isAdmin}
-            />
-          </div>
-        </aside>
+      <PageContainer>
+        <Box col className="gap-6">
+          {/* Breadcrumb */}
+          <Text muted className="text-sm">
+            <Link href={`/${serialSlug}`} className="hover:underline">
+              {serial.title}
+            </Link>
+          </Text>
 
-        {/* Main content */}
-        <PageContainer className="flex-1 min-w-0 mx-0 px-0 py-0">
-          <Box col className="gap-6">
-            {/* Breadcrumb */}
-            <Text muted className="text-sm">
-              <Link href={`/${serialSlug}`} className="hover:underline">
-                {serial.title}
-              </Link>
-            </Text>
-
-            {/* Chapter heading */}
-            <Box col className="gap-1">
-              {volume && (
-                <Text
-                  variant="label"
-                  muted
-                  className="text-xs uppercase tracking-wider"
-                >
-                  {volume.displayName}
-                </Text>
-              )}
-              <Text variant="h1">{chapter.displayName}</Text>
-            </Box>
-
-            {spoilered ? (
-              <Box
-                col
-                className="gap-2 rounded-md border border-dashed border-border px-6 py-8 items-center text-center"
+          {/* Chapter heading */}
+          <Box col className="gap-1">
+            {volume && (
+              <Text
+                variant="label"
+                muted
+                className="text-xs uppercase tracking-wider"
               >
-                <Text variant="h3" muted>
-                  Spoilers ahead
-                </Text>
-                <Text muted>
-                  You haven&apos;t reached this{" "}
-                  {serial.chapterType.toLowerCase()} yet. The synopsis and
-                  introduced content will be available once you&apos;ve read it.
-                </Text>
-              </Box>
-            ) : (
-              <>
-                {/* Synopsis */}
-                <Box col className="gap-2">
-                  <ChapterSynopsisEditor
+                {volume.displayName}
+              </Text>
+            )}
+            <Text variant="h1">{chapter.displayName}</Text>
+          </Box>
+
+          {spoilered ? (
+            <Box
+              col
+              className="gap-2 rounded-md border border-dashed border-border px-6 py-8 items-center text-center"
+            >
+              <Text variant="h3" muted>
+                Spoilers ahead
+              </Text>
+              <Text muted>
+                You haven&apos;t reached this{" "}
+                {serial.chapterType.toLowerCase()} yet. The synopsis and
+                introduced content will be available once you&apos;ve read it.
+              </Text>
+            </Box>
+          ) : (
+            <>
+              {/* Synopsis */}
+              <Box col className="gap-2">
+                <ChapterSynopsisEditor
+                  serialSlug={serialSlug}
+                  initialContent={synopsisContent}
+                  wikiPages={wikiPages}
+                  wikiChapters={wikiChapters}
+                  chapterType={serial.chapterType}
+                  saveAction={boundSaveAction!}
+                />
+
+                {/* Admin: pending synopsis suggestions */}
+                {isAdmin && (
+                  <SynopsisReviewPanel
+                    suggestions={pendingSynopsisSuggestions}
+                    currentContent={synopsisContent}
                     serialSlug={serialSlug}
-                    initialContent={synopsisContent}
+                  />
+                )}
+
+                {/* Non-admin authenticated users: suggestion form */}
+                {authenticatedUserId && !isAdmin && (
+                  <SynopsisSuggestionSection
+                    chapterId={chapter.id}
+                    currentContent={synopsisContent}
+                    mySuggestion={mySynopsisSuggestion}
                     wikiPages={wikiPages}
+                    serialSlug={serialSlug}
                     wikiChapters={wikiChapters}
                     chapterType={serial.chapterType}
-                    saveAction={boundSaveAction!}
                   />
+                )}
+              </Box>
 
-                  {/* Admin: pending synopsis suggestions */}
-                  {isAdmin && (
-                    <SynopsisReviewPanel
-                      suggestions={pendingSynopsisSuggestions}
-                      currentContent={synopsisContent}
-                      serialSlug={serialSlug}
-                    />
-                  )}
-
-                  {/* Non-admin authenticated users: suggestion form */}
-                  {authenticatedUserId && !isAdmin && (
-                    <SynopsisSuggestionSection
-                      chapterId={chapter.id}
-                      currentContent={synopsisContent}
-                      mySuggestion={mySynopsisSuggestion}
-                      wikiPages={wikiPages}
-                      serialSlug={serialSlug}
-                      wikiChapters={wikiChapters}
-                      chapterType={serial.chapterType}
-                    />
-                  )}
-                </Box>
-
-                {/* Introduced content */}
-                <Box col className="gap-4">
-                  <div>
-                    <Text variant="h2" className="mb-1">
-                      Introduced in this {serial.chapterType.toLowerCase()}
-                    </Text>
-                    <hr className="border-border" />
-                  </div>
-                  {groupedIntroductions.length > 0 ? (
-                    <Box col className="gap-4">
-                      {groupedIntroductions.map(
-                        ({ categoryName, pages: categoryPages }) => (
-                          <Box col key={categoryName} className="gap-1.5">
-                            <Text variant="h4">{categoryName}</Text>
-                            <ul className="flex flex-col gap-1">
-                              {categoryPages.map((page) => (
-                                <li key={page.id}>
-                                  <Link
-                                    href={`/${serialSlug}/${encodeURIComponent(page.slug)}`}
-                                    className="text-primary hover:underline"
-                                  >
-                                    {page.name}
-                                  </Link>
-                                </li>
-                              ))}
-                            </ul>
-                          </Box>
-                        ),
-                      )}
-                    </Box>
-                  ) : (
-                    <Text muted>
-                      No pages were introduced in this{" "}
-                      {serial.chapterType.toLowerCase()}.
-                    </Text>
-                  )}
-                </Box>
-              </>
-            )}
-          </Box>
-        </PageContainer>
-      </div>
+              {/* Introduced content */}
+              <Box col className="gap-4">
+                <div>
+                  <Text variant="h2" className="mb-1">
+                    Introduced in this {serial.chapterType.toLowerCase()}
+                  </Text>
+                  <hr className="border-border" />
+                </div>
+                {groupedIntroductions.length > 0 ? (
+                  <Box col className="gap-4">
+                    {groupedIntroductions.map(
+                      ({ categoryName, pages: categoryPages }) => (
+                        <Box col key={categoryName} className="gap-1.5">
+                          <Text variant="h4">{categoryName}</Text>
+                          <ul className="flex flex-col gap-1">
+                            {categoryPages.map((page) => (
+                              <li key={page.id}>
+                                <Link
+                                  href={`/${serialSlug}/${encodeURIComponent(page.slug)}`}
+                                  className="text-primary hover:underline"
+                                >
+                                  {page.name}
+                                </Link>
+                              </li>
+                            ))}
+                          </ul>
+                        </Box>
+                      ),
+                    )}
+                  </Box>
+                ) : (
+                  <Text muted>
+                    No pages were introduced in this{" "}
+                    {serial.chapterType.toLowerCase()}.
+                  </Text>
+                )}
+              </Box>
+            </>
+          )}
+        </Box>
+      </PageContainer>
     </main>
   );
 }

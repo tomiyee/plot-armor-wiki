@@ -1,7 +1,8 @@
 import { cache } from "react";
 import { db } from "@/db/index";
-import { serials, serialAuthors, serialAdmins, serialSearchableInfoboxLabels, pageInfoboxSections, pages, users } from "@/db/schema";
+import { serials, serialAuthors, serialAdmins, serialSearchableInfoboxLabels, pageInfoboxContentRevisions, pages, users } from "@/db/schema";
 import { and, asc, eq, isNull } from "drizzle-orm";
+import { extractInfoboxFields } from "@/lib/infobox-fields";
 import type { SerialRow, SerialAdminStub } from "@/types";
 
 /**
@@ -65,25 +66,30 @@ export async function fetchSerialSearchableLabels(
 }
 
 /**
- * Returns all distinct infobox row labels used across non-deleted pages in a serial,
- * ordered alphabetically. Used to populate the searchable-labels manager UI.
+ * Returns all distinct infobox row labels for a serial, ordered alphabetically:
+ * those parsed from any infobox revision on a non-deleted page, plus labels
+ * already marked searchable (so one that no longer appears can still be removed).
+ *
+ * Not chapter-filtered; only expose the result to serial admins.
  */
 export async function fetchAllInfoboxLabelsForSerial(
   serialId: number,
 ): Promise<string[]> {
-  const rows = await db
-    .selectDistinct({ label: pageInfoboxSections.label })
-    .from(pageInfoboxSections)
-    .innerJoin(pages, eq(pages.id, pageInfoboxSections.pageId))
-    .where(
-      and(
-        eq(pages.serialId, serialId),
-        isNull(pages.deletedAt),
-        isNull(pageInfoboxSections.deletedAt),
-      ),
-    )
-    .orderBy(asc(pageInfoboxSections.label));
-  return rows.map((r) => r.label);
+  const [rows, searchable] = await Promise.all([
+    db
+      .select({ content: pageInfoboxContentRevisions.content })
+      .from(pageInfoboxContentRevisions)
+      .innerJoin(pages, eq(pages.id, pageInfoboxContentRevisions.pageId))
+      .where(and(eq(pages.serialId, serialId), isNull(pages.deletedAt))),
+    fetchSerialSearchableLabels(serialId),
+  ]);
+  const labels = new Set(searchable);
+  for (const { content } of rows) {
+    for (const { label } of extractInfoboxFields(content ?? "")) {
+      labels.add(label);
+    }
+  }
+  return [...labels].sort((a, b) => a.localeCompare(b));
 }
 
 /**
