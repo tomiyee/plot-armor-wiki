@@ -203,7 +203,7 @@ function PagePreview(props: PagePreviewProps) {
     return (
       <div className="flex flex-col gap-1">
         <Text variant="label" className="font-semibold text-foreground">
-          {data.pageName}
+          Hidden page
         </Text>
         <Text muted className="text-sm mt-1">
           Introduced in {data.introChapterName ?? "a future chapter"}. Hidden to
@@ -226,7 +226,7 @@ function PagePreview(props: PagePreviewProps) {
         </Text>
         {data.introChapterName && (
           <Text muted as="span" className="text-xs block">
-            {data.introChapterName}
+            Introduced in {data.introChapterName}
           </Text>
         )}
       </div>

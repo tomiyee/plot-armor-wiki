@@ -10,14 +10,15 @@ import {
 } from "@/data/chapters/queries";
 import {
   fetchLivePageAtSlug,
-  fetchAllSerialPageStubs,
+  fetchSerialPagesAtIdx,
   fetchPageContentAtIdx,
   fetchPageInfoboxAtIdx,
   resolvePageTitlesAtIdx,
 } from "@/data/pages/queries";
 
 export interface WikiLinkPreviewData {
-  pageName: string;
+  /** Title at the user's cutoff, or null when the page is hidden. */
+  pageName: string | null;
   introChapterName: string | null;
   /** Whether the page is hidden due to the user's chapter cutoff. */
   hidden: boolean;
@@ -27,7 +28,10 @@ export interface WikiLinkPreviewData {
   floaterImageUrl: string | null;
   /** Merged infobox content, or empty string when absent. */
   infoboxContent: string;
-  /** slug → chapter-versioned title at the user's cutoff, for resolving [[slug]] wiki links. */
+  /**
+   * slug → chapter-versioned title at the user's cutoff, for resolving [[slug]]
+   * wiki links. Only includes pages visible at the cutoff.
+   */
   pageTitles: Record<string, string>;
 }
 
@@ -65,30 +69,28 @@ export async function getWikiLinkPreview(
     ? `${serial.chapterType} ${introChapterRow.displayName}`
     : null;
 
-  // Build slug → title map for all pages (used by MarkdownRenderer to resolve
-  // [[slug]] display text inside the preview content and floater rows).
-  const allPageStubs = await fetchAllSerialPageStubs(serial.id);
-  let resolvedPageTitles: Record<string, string> = {};
-  if (allPageStubs.length > 0) {
-    const pageIds = allPageStubs.map((p) => p.id);
-    const titleByPageId = await resolvePageTitlesAtIdx(pageIds, cutoffIdx);
-    resolvedPageTitles = Object.fromEntries(
-      allPageStubs.map((p) => [p.slug, titleByPageId.get(p.id) ?? p.name]),
-    );
-  }
-
-  // Check spoiler visibility.
+  // Withhold the title too: it can be a spoiler in itself.
   if (introChapterRow && introChapterRow.idx > cutoffIdx) {
     return {
-      pageName: page.name,
+      pageName: null,
       introChapterName,
       hidden: true,
       bodyContent: "",
       floaterImageUrl: null,
       infoboxContent: "",
-      pageTitles: resolvedPageTitles,
+      pageTitles: {},
     };
   }
+
+  // Only pages visible at the cutoff, so hidden titles never reach the browser.
+  const visiblePages = await fetchSerialPagesAtIdx(serial.id, cutoffIdx);
+  const titleByPageId = await resolvePageTitlesAtIdx(
+    visiblePages.map((p) => p.id),
+    cutoffIdx,
+  );
+  const resolvedPageTitles: Record<string, string> = Object.fromEntries(
+    visiblePages.map((p) => [p.slug, titleByPageId.get(p.id) ?? p.name]),
+  );
 
   const [pageContent, infobox] = await Promise.all([
     fetchPageContentAtIdx(page.id, cutoffIdx),
@@ -96,7 +98,7 @@ export async function getWikiLinkPreview(
   ]);
 
   return {
-    pageName: page.name,
+    pageName: titleByPageId.get(page.id) ?? page.name,
     introChapterName,
     hidden: false,
     bodyContent: pageContent.content,

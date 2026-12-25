@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- run directly by node as CommonJS */
 const { config } = require("dotenv");
 const { spawnSync } = require("child_process");
 const path = require("path");
