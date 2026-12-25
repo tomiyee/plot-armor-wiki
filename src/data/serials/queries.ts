@@ -1,7 +1,8 @@
 import { cache } from "react";
 import { db } from "@/db/index";
-import { serials, serialAuthors, serialAdmins, users } from "@/db/schema";
-import { and, asc, eq } from "drizzle-orm";
+import { serials, serialAuthors, serialAdmins, serialSearchableInfoboxLabels, pageInfoboxContentRevisions, pages, users } from "@/db/schema";
+import { and, asc, eq, isNull } from "drizzle-orm";
+import { extractInfoboxFields } from "@/lib/infobox-fields";
 import type { SerialRow, SerialAdminStub } from "@/types";
 
 /**
@@ -47,6 +48,48 @@ export async function fetchSerialAdmins(
     .innerJoin(users, eq(serialAdmins.userId, users.id))
     .where(eq(serialAdmins.serialId, serialId))
     .orderBy(asc(serialAdmins.grantedAt));
+}
+
+/**
+ * Returns the set of infobox row labels currently marked as searchable for a serial.
+ * These are the labels configured via the serial home page admin panel.
+ */
+export async function fetchSerialSearchableLabels(
+  serialId: number,
+): Promise<string[]> {
+  const rows = await db
+    .select({ label: serialSearchableInfoboxLabels.label })
+    .from(serialSearchableInfoboxLabels)
+    .where(eq(serialSearchableInfoboxLabels.serialId, serialId))
+    .orderBy(asc(serialSearchableInfoboxLabels.label));
+  return rows.map((r) => r.label);
+}
+
+/**
+ * Returns all distinct infobox row labels for a serial, ordered alphabetically:
+ * those parsed from any infobox revision on a non-deleted page, plus labels
+ * already marked searchable (so one that no longer appears can still be removed).
+ *
+ * Not chapter-filtered; only expose the result to serial admins.
+ */
+export async function fetchAllInfoboxLabelsForSerial(
+  serialId: number,
+): Promise<string[]> {
+  const [rows, searchable] = await Promise.all([
+    db
+      .select({ content: pageInfoboxContentRevisions.content })
+      .from(pageInfoboxContentRevisions)
+      .innerJoin(pages, eq(pages.id, pageInfoboxContentRevisions.pageId))
+      .where(and(eq(pages.serialId, serialId), isNull(pages.deletedAt))),
+    fetchSerialSearchableLabels(serialId),
+  ]);
+  const labels = new Set(searchable);
+  for (const { content } of rows) {
+    for (const { label } of extractInfoboxFields(content ?? "")) {
+      labels.add(label);
+    }
+  }
+  return [...labels].sort((a, b) => a.localeCompare(b));
 }
 
 /**

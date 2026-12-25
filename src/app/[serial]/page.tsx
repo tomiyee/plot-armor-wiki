@@ -1,5 +1,11 @@
 import { notFound } from "next/navigation";
-import { getSerialBySlug, fetchSerialAuthors, fetchSerialAdmins } from "@/data/serials/queries";
+import {
+  getSerialBySlug,
+  fetchSerialAuthors,
+  fetchSerialAdmins,
+  fetchSerialSearchableLabels,
+  fetchAllInfoboxLabelsForSerial,
+} from "@/data/serials/queries";
 import { getChapterCutoff, getSerialVolumesAndChapters } from "@/data/chapters/queries";
 import {
   resolvePageTitlesAtIdx,
@@ -17,6 +23,7 @@ import {
   addSerialAdmin,
   removeSerialAdmin,
   searchUsersForSerial,
+  toggleSerialSearchableLabel,
 } from "./actions";
 import { Box } from "@/components/ui/Box";
 import { PageContainer } from "@/components/ui/PageContainer";
@@ -24,6 +31,7 @@ import { Text } from "@/components/ui/Text";
 import { SerialMetadataEditor } from "@/components/SerialMetadataEditor";
 import { PageEditor } from "./[page]/PageEditor";
 import { AdminManager } from "@/components/AdminManager";
+import { SearchableLabelsManager } from "@/components/SearchableLabelsManager";
 import { EditModeAdminSetter } from "@/contexts/EditModeContext";
 import { isSerialAdmin } from "@/lib/auth-guard";
 import { auth } from "@/auth";
@@ -74,7 +82,15 @@ export default async function SerialPage(props: SerialPageProps) {
   const { cutoffIdx, readingChapterId } = chapterCutoff;
   const isUserAuthenticated = !!session?.user?.id;
 
-  const deletedPages = isAdmin ? await fetchDeletedPages(serial.id) : [];
+  // Admin-only: labels come from every chapter's infoboxes, so sending them to
+  // readers would leak spoilers.
+  const [deletedPages, searchableLabels, allInfoboxLabels] = isAdmin
+    ? await Promise.all([
+        fetchDeletedPages(serial.id),
+        fetchSerialSearchableLabels(serial.id),
+        fetchAllInfoboxLabelsForSerial(serial.id),
+      ])
+    : [[], [], []];
 
   const updateMetadataForSerial = updateSerialMetadata.bind(null, serial.id);
 
@@ -82,6 +98,10 @@ export default async function SerialPage(props: SerialPageProps) {
   const addAdminForSerial = addSerialAdmin.bind(null, serial.id);
   const removeAdminForSerial = removeSerialAdmin.bind(null, serial.id);
   const searchUsersForThisSerial = searchUsersForSerial.bind(null, serial.id);
+  const toggleSearchableLabelForSerial = toggleSerialSearchableLabel.bind(
+    null,
+    serial.id,
+  );
 
   const headChapterId = chapterList.at(-1)?.id ?? null;
   const volumeNameById = new Map(volumeList.map((v) => [v.id, v.displayName]));
@@ -250,14 +270,23 @@ export default async function SerialPage(props: SerialPageProps) {
                 ) : undefined
               }
               editModeHeader={
-                <AdminManager
-                  serialId={serial.id}
-                  currentUserId={session?.user?.id ?? ""}
-                  admins={serialAdminList}
-                  addAdminAction={addAdminForSerial}
-                  removeAdminAction={removeAdminForSerial}
-                  searchUsersAction={searchUsersForThisSerial}
-                />
+                <>
+                  <AdminManager
+                    serialId={serial.id}
+                    currentUserId={session?.user?.id ?? ""}
+                    admins={serialAdminList}
+                    addAdminAction={addAdminForSerial}
+                    removeAdminAction={removeAdminForSerial}
+                    searchUsersAction={searchUsersForThisSerial}
+                  />
+                  {isAdmin && (
+                    <SearchableLabelsManager
+                      allLabels={allInfoboxLabels}
+                      searchableLabels={searchableLabels}
+                      toggleLabelAction={toggleSearchableLabelForSerial}
+                    />
+                  )}
+                </>
               }
             />
           ) : (

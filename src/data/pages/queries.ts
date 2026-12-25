@@ -21,6 +21,8 @@ import {
   max,
   or,
 } from "drizzle-orm";
+import { fetchSerialSearchableLabels } from "@/data/serials/queries";
+import { extractInfoboxFields } from "@/lib/infobox-fields";
 import type {
   PageStub,
   SerialPageStub,
@@ -564,9 +566,61 @@ export async function fetchPageTitleEntriesAtIdx(
 export const SEARCH_RESULT_LIMIT = 20;
 
 /**
- * Returns up to 20 visible, non-home pages whose canonical name matches `query`
- * (case-insensitive substring) at `cutoffIdx`. Returns an empty array when `query`
- * is blank so callers can skip the network round-trip entirely.
+ * Returns IDs of pages in a serial with a searchable infobox row whose value
+ * contains `query` at `cutoffIdx`. SQL picks each page's latest visible revision
+ * and prefilters on the raw markdown; rows are then parsed here because labels
+ * only exist inside the markdown.
+ */
+async function findPageIdsByInfoboxValue(
+  serialId: number,
+  cutoffIdx: number,
+  query: string,
+  pattern: string,
+): Promise<number[]> {
+  const searchable = new Set(await fetchSerialSearchableLabels(serialId));
+  if (searchable.size === 0) return [];
+
+  // The ILIKE must stay outside this subquery: filtering before DISTINCT ON
+  // would match superseded revisions.
+  const latest = db
+    .selectDistinctOn([pageInfoboxContentRevisions.pageId], {
+      pageId: pageInfoboxContentRevisions.pageId,
+      content: pageInfoboxContentRevisions.content,
+    })
+    .from(pageInfoboxContentRevisions)
+    .innerJoin(chapters, eq(pageInfoboxContentRevisions.chapterId, chapters.id))
+    .innerJoin(pages, eq(pageInfoboxContentRevisions.pageId, pages.id))
+    .where(
+      and(
+        eq(pages.serialId, serialId),
+        isNull(pages.deletedAt),
+        lte(chapters.idx, cutoffIdx),
+      ),
+    )
+    .orderBy(pageInfoboxContentRevisions.pageId, desc(chapters.idx))
+    .as("latest_infobox");
+
+  const rows = await db
+    .select()
+    .from(latest)
+    .where(ilike(latest.content, pattern));
+
+  const needle = query.toLowerCase();
+  return rows
+    .filter(({ content }) =>
+      extractInfoboxFields(content ?? "").some(
+        ({ label, value }) =>
+          searchable.has(label) && value.toLowerCase().includes(needle),
+      ),
+    )
+    .map(({ pageId }) => pageId);
+}
+
+/**
+ * Returns up to 20 visible, non-home pages whose canonical name — or any infobox
+ * row whose label is in `serial_searchable_infobox_labels` for this serial —
+ * matches `query` (case-insensitive substring) at `cutoffIdx`. Returns an empty
+ * array when `query` is blank.
  *
  * Spoiler rule: pages with an intro chapter index beyond `cutoffIdx` are excluded
  * (same filter as `fetchSearchablePagesAtIdx`).
@@ -582,6 +636,14 @@ export async function searchPagesByNameAtIdx(
   const trimmed = query.trim();
   if (!trimmed) return [];
 
+  const pattern = `%${trimmed.replace(/[\\%_]/g, "\\$&")}%`;
+  const infoboxPageIds = await findPageIdsByInfoboxValue(
+    serialId,
+    cutoffIdx,
+    trimmed,
+    pattern,
+  );
+
   return db
     .select({ id: pages.id, name: pages.name, slug: pages.slug })
     .from(pages)
@@ -592,7 +654,7 @@ export async function searchPagesByNameAtIdx(
         eq(pages.isHomePage, false),
         isNull(pages.deletedAt),
         or(isNull(pages.introChapterId), lte(chapters.idx, cutoffIdx)),
-        ilike(pages.name, `%${trimmed}%`),
+        or(ilike(pages.name, pattern), inArray(pages.id, infoboxPageIds)),
       ),
     )
     .orderBy(asc(pages.name))

@@ -75,3 +75,59 @@ export function parseInfoboxFields(markdown: string): InfoboxField[] | null {
   if (!usedInline && serializeInfoboxFields(fields) !== text) return null;
   return fields;
 }
+
+const TABLE_SEPARATOR = /^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/;
+
+function cleanLabel(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^\*\*(.*)\*\*$/, "$1")
+    .replace(/:$/, "")
+    .trim();
+}
+
+/**
+ * Best-effort extraction of label/value rows for search. Unlike
+ * `parseInfoboxFields` (which must round-trip for editing), this also reads
+ * two-column tables and multi-paragraph values, and skips text it can't
+ * attribute to a label instead of giving up.
+ *
+ * @example
+ * extractInfoboxFields("| | |\n| --- | --- |\n| Species | Human |");
+ * // [{ label: "Species", value: "Human" }]
+ */
+export function extractInfoboxFields(markdown: string): InfoboxField[] {
+  const fields: InfoboxField[] = [];
+  let current: InfoboxField | null = null;
+
+  for (const rawLine of normalize(markdown).split("\n")) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    if (line.startsWith("|")) {
+      current = null;
+      if (TABLE_SEPARATOR.test(line)) continue;
+      const [label = "", ...values] = line
+        .replace(/^\|/, "")
+        .replace(/(?<!\\)\|$/, "")
+        .split(/(?<!\\)\|/)
+        .map((cell) => cell.replace(/\\\|/g, "|").trim());
+      const name = cleanLabel(label);
+      if (name) fields.push({ label: name, value: values.join(" ").trim() });
+      continue;
+    }
+
+    const labelMatch = LABEL_BLOCK.exec(line);
+    const inlineMatch = labelMatch ? null : INLINE_FIELD.exec(line);
+    if (labelMatch || inlineMatch) {
+      current = {
+        label: cleanLabel((labelMatch ?? inlineMatch)![1]),
+        value: inlineMatch?.[2] ?? "",
+      };
+      fields.push(current);
+    } else if (current) {
+      current.value = current.value ? `${current.value}\n${line}` : line;
+    }
+  }
+  return fields;
+}
