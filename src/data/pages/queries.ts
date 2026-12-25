@@ -644,20 +644,6 @@ export async function fetchLivePageAtSlug(
 }
 
 /**
- * Returns all page stubs (id, name, slug) for a serial without any chapter cutoff
- * filter. Used to build the complete slug→title map that `resolvePageTitlesAtIdx`
- * needs when rendering wiki-link hover previews.
- */
-export async function fetchAllSerialPageStubs(
-  serialId: number,
-): Promise<PageStub[]> {
-  return db
-    .select({ id: pages.id, name: pages.name, slug: pages.slug })
-    .from(pages)
-    .where(eq(pages.serialId, serialId));
-}
-
-/**
  * Returns all non-deleted pages for a serial ordered by name, including their
  * `introChapterId` so callers can apply a chapter cutoff filter client-side or
  * in a subsequent query.

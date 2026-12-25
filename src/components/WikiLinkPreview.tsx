@@ -113,7 +113,7 @@ function PreviewContent(props: PreviewContentProps) {
     return (
       <div className="flex flex-col gap-1">
         <Text variant="label" className="font-semibold text-foreground">
-          {preview.pageName}
+          Hidden page
         </Text>
         <Text muted className="text-sm mt-1">
           Introduced in {preview.introChapterName ?? "a future chapter"}. Hidden
@@ -138,7 +138,7 @@ function PreviewContent(props: PreviewContentProps) {
         {preview.introChapterName && (
           <Text muted as="span" className="text-xs block">
             <span className="text-muted-foreground">
-              {preview.introChapterName}
+              Introduced in {preview.introChapterName}
             </span>
           </Text>
         )}
