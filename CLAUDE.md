@@ -126,7 +126,7 @@ Write mutations (inserts/updates/deletes) directly in the Server Action that own
 | ---- | --------------------------- |
 | `spec.md` | Canonical product + data model spec. Consult before changing data model or spoiler logic. |
 | `src/db/schema.ts` | Drizzle table definitions; source of truth. |
-| `src/app/[serial]/layout.tsx` | Fetches serial/volumes/chapters/home-page children; injects `<ChapterSelector>` + `<SerialTOCDrawer>` via `<SerialNavInjector>`. |
+| `src/app/[serial]/layout.tsx` | Fetches serial/volumes/chapters/home-page children; injects `<ChapterSelector>` + `<SerialTOCDrawer>` via `<SerialNavInjector>`. Renders the desktop `<SerialTOCSidebar>` for every serial route, so pages must not add their own. |
 | `src/app/[serial]/actions.ts` | Volume/chapter CRUD + reorder. Reorder reassigns `chapters.idx`; no version repair needed (revisions keyed by `chapter_id`). |
 | `src/app/[serial]/[page]/PageEditor.tsx` | Client Component owning page body. Edit mode: `<WikiLinkMDEditor>` per section, "Writing as of:" chapter selector, calls `getPageContentAtChapter` on chapter change. |
 | `src/app/[serial]/[page]/actions.ts` | `savePageContent` (upserts at target chapter) + `getPageContentAtChapter` (pre-fills edit drafts). |

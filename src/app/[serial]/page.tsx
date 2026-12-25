@@ -11,19 +11,9 @@ import {
   fetchPageChildPagesAtIdx,
   fetchPageTitleEntries,
 } from "@/data/pages/queries";
-import type { ChapterRow, ChildPageStub, PageTitleEntry } from "@/types";
+import type { ChildPageStub, PageTitleEntry } from "@/types";
 import {
-  addChapter,
-  addVolume,
-  deleteChapter,
-  deleteVolume,
-  renameChapter,
-  renameVolume,
-  updateSerialTypes,
-  reorderVolumes,
-  reorderAllChapters,
   updateSerialMetadata,
-  bulkApplyToc,
   addSerialAdmin,
   removeSerialAdmin,
   searchUsersForSerial,
@@ -32,7 +22,6 @@ import { Box } from "@/components/ui/Box";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { Text } from "@/components/ui/Text";
 import { SerialMetadataEditor } from "@/components/SerialMetadataEditor";
-import { SerialTOCSidebar } from "@/components/SerialTOCSidebar";
 import { PageEditor } from "./[page]/PageEditor";
 import { AdminManager } from "@/components/AdminManager";
 import { EditModeAdminSetter } from "@/contexts/EditModeContext";
@@ -87,25 +76,7 @@ export default async function SerialPage(props: SerialPageProps) {
 
   const deletedPages = isAdmin ? await fetchDeletedPages(serial.id) : [];
 
-  const chaptersByVolume: Record<number, ChapterRow[]> = {};
-  volumeList.forEach((v) => {
-    chaptersByVolume[v.id] = [];
-  });
-  chapterList.forEach((c) => {
-    chaptersByVolume[c.volumeId]?.push(c);
-  });
-
   const updateMetadataForSerial = updateSerialMetadata.bind(null, serial.id);
-  const addVolumeForSerial = addVolume.bind(null, serial.id);
-  const addChapterForSerial = addChapter.bind(null, serial.id);
-  const deleteChapterForSerial = deleteChapter.bind(null, serial.id);
-  const deleteVolumeForSerial = deleteVolume.bind(null, serial.id);
-  const renameChapterForSerial = renameChapter.bind(null, serial.id);
-  const renameVolumeForSerial = renameVolume.bind(null, serial.id);
-  const reorderVolumesForSerial = reorderVolumes.bind(null, serial.id);
-  const reorderAllChaptersForSerial = reorderAllChapters.bind(null, serial.id);
-  const updateSerialTypesForSerial = updateSerialTypes.bind(null, serial.id);
-  const bulkApplyTocForSerial = bulkApplyToc.bind(null, serial.id);
 
   // Admin actions bound to this serial.
   const addAdminForSerial = addSerialAdmin.bind(null, serial.id);
@@ -170,159 +141,130 @@ export default async function SerialPage(props: SerialPageProps) {
   return (
     <main className="size-full">
       <EditModeAdminSetter isAdmin={isAdmin} />
-      <div className="max-w-(--content-width) mx-auto w-full px-4 py-6 flex gap-6">
-        {/* Left sidebar - sticky, independent scroll, desktop only */}
-        <aside className="hidden md:block w-56 shrink-0">
-          <div className="sticky top-6 overflow-y-auto max-h-[calc(var(--scroll-area-h)-1.5rem)] pr-1">
-            <SerialTOCSidebar
-              serialId={serial.id}
-              serialSlug={serialSlug}
-              volumes={volumeList}
-              chaptersByVolume={chaptersByVolume}
-              chapterType={serial.chapterType}
-              volumeType={serial.volumeType}
-              readingChapterId={readingChapterId}
-              addChapterAction={addChapterForSerial}
-              addVolumeAction={addVolumeForSerial}
-              deleteChapterAction={deleteChapterForSerial}
-              deleteVolumeAction={deleteVolumeForSerial}
-              renameChapterAction={renameChapterForSerial}
-              renameVolumeAction={renameVolumeForSerial}
-              reorderVolumesAction={reorderVolumesForSerial}
-              reorderAllChaptersAction={reorderAllChaptersForSerial}
-              updateSerialTypesAction={updateSerialTypesForSerial}
-              bulkApplyTocAction={bulkApplyTocForSerial}
-              isAdmin={isAdmin}
-            />
-          </div>
-        </aside>
+      <PageContainer>
+        <Box col className="gap-6">
+          <SerialMetadataEditor
+            title={serial.title}
+            splashArtUrl={serial.splashArtUrl}
+            authors={authors}
+            volumeCount={volumeList.length}
+            chapterCount={chapterList.length}
+            volumeType={serial.volumeType}
+            chapterType={serial.chapterType}
+            updateMetadataAction={updateMetadataForSerial}
+            isAdmin={isAdmin}
+          />
 
-        {/* Main content */}
-        <PageContainer className="flex-1 min-w-0 mx-0 px-0 py-0">
-          <Box col className="gap-6">
-            <SerialMetadataEditor
-              title={serial.title}
-              splashArtUrl={serial.splashArtUrl}
-              authors={authors}
-              volumeCount={volumeList.length}
-              chapterCount={chapterList.length}
-              volumeType={serial.volumeType}
-              chapterType={serial.chapterType}
-              updateMetadataAction={updateMetadataForSerial}
-              isAdmin={isAdmin}
-            />
-
-            {isAdmin &&
-              pendingSuggestionsByPage.length > 0 &&
-              (() => {
-                const total = pendingSuggestionsByPage.reduce(
-                  (s, p) => s + p.count,
-                  0,
-                );
-                return (
-                  <Accordion className="rounded-md border border-amber-400/40 bg-amber-50/50 dark:bg-amber-950/20 px-3 text-amber-700 dark:text-amber-400">
-                    <AccordionItem
-                      value="pending-suggestions"
-                      className="border-none"
-                    >
-                      <AccordionTrigger className="text-sm font-medium hover:no-underline">
-                        <span>
-                          <span className="font-semibold">{total}</span> pending{" "}
-                          {total === 1 ? "suggestion" : "suggestions"} across{" "}
-                          <span className="font-semibold">
-                            {pendingSuggestionsByPage.length}
-                          </span>{" "}
-                          {pendingSuggestionsByPage.length === 1
-                            ? "page"
-                            : "pages"}
-                        </span>
-                      </AccordionTrigger>
-                      <AccordionContent>
-                        <ul className="flex flex-col gap-1 pt-1">
-                          {pendingSuggestionsByPage.map((p) => (
-                            <li
-                              key={p.pageId}
-                              className="flex items-center justify-between text-sm"
+          {isAdmin &&
+            pendingSuggestionsByPage.length > 0 &&
+            (() => {
+              const total = pendingSuggestionsByPage.reduce(
+                (s, p) => s + p.count,
+                0,
+              );
+              return (
+                <Accordion className="rounded-md border border-amber-400/40 bg-amber-50/50 dark:bg-amber-950/20 px-3 text-amber-700 dark:text-amber-400">
+                  <AccordionItem
+                    value="pending-suggestions"
+                    className="border-none"
+                  >
+                    <AccordionTrigger className="text-sm font-medium hover:no-underline">
+                      <span>
+                        <span className="font-semibold">{total}</span> pending{" "}
+                        {total === 1 ? "suggestion" : "suggestions"} across{" "}
+                        <span className="font-semibold">
+                          {pendingSuggestionsByPage.length}
+                        </span>{" "}
+                        {pendingSuggestionsByPage.length === 1
+                          ? "page"
+                          : "pages"}
+                      </span>
+                    </AccordionTrigger>
+                    <AccordionContent>
+                      <ul className="flex flex-col gap-1 pt-1">
+                        {pendingSuggestionsByPage.map((p) => (
+                          <li
+                            key={p.pageId}
+                            className="flex items-center justify-between text-sm"
+                          >
+                            <a
+                              href={`/${serialSlug}/${p.pageSlug}`}
+                              className="hover:underline font-medium"
                             >
-                              <a
-                                href={`/${serialSlug}/${p.pageSlug}`}
-                                className="hover:underline font-medium"
-                              >
-                                {p.pageName}
-                              </a>
-                              <span className="text-xs text-amber-600 dark:text-amber-500">
-                                {p.count}{" "}
-                                {p.count === 1 ? "suggestion" : "suggestions"}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      </AccordionContent>
-                    </AccordionItem>
-                  </Accordion>
-                );
-              })()}
+                              {p.pageName}
+                            </a>
+                            <span className="text-xs text-amber-600 dark:text-amber-500">
+                              {p.count}{" "}
+                              {p.count === 1 ? "suggestion" : "suggestions"}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </AccordionContent>
+                  </AccordionItem>
+                </Accordion>
+              );
+            })()}
 
-            {homePage ? (
-              <PageEditor
-                serialSlug={serialSlug}
-                pageSlug={homePage.slug}
-                pageId={homePage.id}
-                pageTitleEntries={homePageTitleEntries}
-                content={content}
-                contentLastUpdatedChapterIdx={contentLastUpdatedChapterIdx}
-                infoboxContent={infoboxContent}
-                infoboxLastUpdatedChapterIdx={infoboxLastUpdatedChapterIdx}
-                floaterImageUrl={floaterImageUrl}
-                allChapters={allChapters}
-                headChapterId={headChapterId}
-                readingChapterId={readingChapterId}
-                wikiPages={wikiPages}
-                pageTitles={wikiPageTitles}
-                wikiChapters={allChapters.map((c) => ({
-                  name: c.displayName,
-                  idx: c.idx,
-                }))}
-                chapterType={serial.chapterType}
-                introChapterId={null}
-                introChapterIdx={null}
-                childPages={childPages}
-                parentPages={[]}
-                allSerialPages={[]}
-                isHomePage
-                isAdmin={isAdmin}
-                isAuthenticated={isUserAuthenticated}
-                subPagesAdornment={
-                  isAdmin && deletedPages.length > 0 ? (
-                    <DeletedPagesButton
-                      serialSlug={serialSlug}
-                      deletedPages={deletedPages.map((p) => ({
-                        id: p.id,
-                        name: p.name,
-                        slug: p.slug,
-                        deletedAt: p.deletedAt,
-                        deletionReason: p.deletionReason,
-                      }))}
-                    />
-                  ) : undefined
-                }
-                editModeHeader={
-                  <AdminManager
-                    serialId={serial.id}
-                    currentUserId={session?.user?.id ?? ""}
-                    admins={serialAdminList}
-                    addAdminAction={addAdminForSerial}
-                    removeAdminAction={removeAdminForSerial}
-                    searchUsersAction={searchUsersForThisSerial}
+          {homePage ? (
+            <PageEditor
+              serialSlug={serialSlug}
+              pageSlug={homePage.slug}
+              pageId={homePage.id}
+              pageTitleEntries={homePageTitleEntries}
+              content={content}
+              contentLastUpdatedChapterIdx={contentLastUpdatedChapterIdx}
+              infoboxContent={infoboxContent}
+              infoboxLastUpdatedChapterIdx={infoboxLastUpdatedChapterIdx}
+              floaterImageUrl={floaterImageUrl}
+              allChapters={allChapters}
+              headChapterId={headChapterId}
+              readingChapterId={readingChapterId}
+              wikiPages={wikiPages}
+              pageTitles={wikiPageTitles}
+              wikiChapters={allChapters.map((c) => ({
+                name: c.displayName,
+                idx: c.idx,
+              }))}
+              chapterType={serial.chapterType}
+              introChapterId={null}
+              introChapterIdx={null}
+              childPages={childPages}
+              parentPages={[]}
+              allSerialPages={[]}
+              isHomePage
+              isAdmin={isAdmin}
+              isAuthenticated={isUserAuthenticated}
+              subPagesAdornment={
+                isAdmin && deletedPages.length > 0 ? (
+                  <DeletedPagesButton
+                    serialSlug={serialSlug}
+                    deletedPages={deletedPages.map((p) => ({
+                      id: p.id,
+                      name: p.name,
+                      slug: p.slug,
+                      deletedAt: p.deletedAt,
+                      deletionReason: p.deletionReason,
+                    }))}
                   />
-                }
-              />
-            ) : (
-              <Text muted>Home page not found.</Text>
-            )}
-          </Box>
-        </PageContainer>
-      </div>
+                ) : undefined
+              }
+              editModeHeader={
+                <AdminManager
+                  serialId={serial.id}
+                  currentUserId={session?.user?.id ?? ""}
+                  admins={serialAdminList}
+                  addAdminAction={addAdminForSerial}
+                  removeAdminAction={removeAdminForSerial}
+                  searchUsersAction={searchUsersForThisSerial}
+                />
+              }
+            />
+          ) : (
+            <Text muted>Home page not found.</Text>
+          )}
+        </Box>
+      </PageContainer>
     </main>
   );
 }
