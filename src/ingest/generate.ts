@@ -1,8 +1,10 @@
 import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { diffLines } from "diff";
 import { expandCellLists } from "@/lib/cell-lists";
-import type { Batch, Capture, IngestContext, ModelOutput } from "./types";
+import type { Batch, Capture, ContextPage, IngestContext, ModelOutput } from "./types";
 
 /** Override with INGEST_MODEL / INGEST_EFFORT in .env.local. */
 const MODEL = process.env.INGEST_MODEL ?? "claude-sonnet-5-6";
@@ -27,16 +29,59 @@ const OUTPUT_SCHEMA = obj({
   ),
 });
 
+/** The parts of the CLI's `--output-format json --verbose` messages used here. */
+type CliBlock = {
+  type: string;
+  id?: string;
+  name?: string;
+  input?: { file_path?: string };
+  tool_use_id?: string;
+  is_error?: boolean;
+};
+type CliMessage = {
+  type: string;
+  message?: { content?: CliBlock[] | string };
+  is_error?: boolean;
+  structured_output?: unknown;
+  result?: string;
+  subtype?: string;
+  total_cost_usd?: number;
+  duration_ms?: number;
+};
+const blocks = (messages: CliMessage[]) =>
+  messages.flatMap((m) => (Array.isArray(m.message?.content) ? m.message.content : []));
+
+/** All names of a page, current title first. */
+const names = (p: ContextPage) => [p.title, ...p.aliases].join(" / ");
+
+/** A page as the model reads it, in the prompt or as a file. */
+function renderPage(p: ContextPage): string {
+  const text = (v: { content: string; infobox: string }) =>
+    `${v.content}\n${v.infobox ? `<infobox>\n${expandCellLists(v.infobox)}\n</infobox>\n` : ""}`;
+  const isNew = p.before && !p.before.content && !p.before.infobox;
+  // Only the changed lines: a second full copy would double the page's tokens.
+  const changes = p.before && !isNew
+    ? diffLines(text(p.before), text(p))
+        .filter((d) => d.added || d.removed)
+        .flatMap((d) => d.value.split("\n").filter((l) => l.trim()).map((l) => `${d.added ? "+" : "-"} ${l}`))
+    : [];
+  return [
+    `<page slug="${p.slug}" title="${names(p)}"${isNew ? ' created_in_this_chapter="yes"' : ""}>`,
+    text(p).trimEnd(),
+    ...(changes.length ? ["<changed_in_this_chapter>", ...changes, "</changed_in_this_chapter>"] : []),
+    "</page>",
+  ].join("\n");
+}
+
 /** The user message: wiki state first, then the chapter. */
 export function buildPrompt(context: IngestContext, capture: Capture): string {
-  const names = (p: { title: string; aliases: string[] }) => [p.title, ...p.aliases].join(" / ");
-  const pages = context.pages.map(
-    (p) =>
-      `<page slug="${p.slug}" title="${names(p)}">\n${p.content}\n${p.infobox ? `<infobox>\n${expandCellLists(p.infobox)}\n</infobox>\n` : ""}</page>`,
+  const synopses = context.previousSynopses.map(
+    (s) => `<synopsis chapter="${s.chapter}">\n${s.content}\n</synopsis>`,
   );
   return [
-    `<wiki_pages>\n${pages.join("\n")}\n</wiki_pages>`,
+    `<wiki_pages>\n${context.pages.map(renderPage).join("\n")}\n</wiki_pages>`,
     `<other_pages>\n${context.otherPages.map((p) => `${p.slug}: ${names(p)}`).join("\n")}\n</other_pages>`,
+    `<previous_synopses>\n${synopses.join("\n")}\n</previous_synopses>`,
     `<existing_synopsis>\n${context.existingSynopsis}\n</existing_synopsis>`,
     `<chapter name="${context.chapter.displayName}" link="[[${context.refToken}]]">\n${capture.text}\n</chapter>`,
     "Write the wiki changes for this chapter.",
@@ -44,28 +89,31 @@ export function buildPrompt(context: IngestContext, capture: Capture): string {
 }
 
 /**
- * Runs one headless Claude Code call on the local login. It has no tools, no
- * project settings and a small system prompt, so it costs one pass over the
- * input plus the answer, and text inside the chapter cannot trigger actions.
+ * Runs one headless Claude Code call on the local login. Related pages are in
+ * the prompt; the others are files the model can open with `Read`, its only
+ * tool. Reads outside that temporary folder are denied, so text inside the
+ * chapter cannot reach anything else. `readSlugs` are the files it opened.
  */
 export function generate(
   context: IngestContext,
   capture: Capture,
-): Promise<{ output: ModelOutput; usage: NonNullable<Batch["usage"]> }> {
+): Promise<{ output: ModelOutput; readSlugs: string[]; usage: NonNullable<Batch["usage"]> }> {
   const args = [
     "-p",
     "--safe-mode",
-    "--tools", "",
+    "--tools", "Read",
     "--no-session-persistence",
     "--model", MODEL,
     "--effort", EFFORT,
     "--system-prompt-file", path.join(process.cwd(), "src/ingest/prompt.md"),
     "--json-schema", JSON.stringify(OUTPUT_SCHEMA),
     "--output-format", "json",
+    "--verbose", // includes the tool calls
   ];
-  return new Promise((resolve, reject) => {
-    // A neutral cwd keeps the repo out of the prompt.
-    const child = spawn("claude", args, { cwd: tmpdir(), timeout: TIMEOUT_MS });
+  const dir = mkdtempSync(path.join(tmpdir(), "ingest-"));
+  for (const p of context.otherPages) writeFileSync(path.join(dir, `${p.slug}.md`), renderPage(p));
+  return new Promise<Awaited<ReturnType<typeof generate>>>((resolve, reject) => {
+    const child = spawn("claude", args, { cwd: dir, timeout: TIMEOUT_MS });
     let stdout = "";
     let stderr = "";
     child.stdout.setEncoding("utf8").on("data", (d: string) => (stdout += d));
@@ -73,10 +121,19 @@ export function generate(
     child.on("error", (e) => reject(new Error(`Could not start the claude CLI: ${e.message}`)));
     child.on("close", (code) => {
       try {
-        const res = JSON.parse(stdout);
+        const messages: CliMessage[] = JSON.parse(stdout);
+        const res = messages.findLast((m) => m.type === "result");
+        if (!res) throw new Error("no result");
         if (res.is_error || !res.structured_output)
           throw new Error(res.result || res.subtype || "no structured output");
+        const failed = new Set(
+          blocks(messages).filter((b) => b.is_error).map((b) => b.tool_use_id),
+        );
+        const readSlugs = blocks(messages)
+          .filter((b) => b.type === "tool_use" && b.name === "Read" && !failed.has(b.id))
+          .map((b) => path.basename(b.input?.file_path ?? "", ".md"));
         resolve({
+          readSlugs,
           output: res.structured_output as ModelOutput,
           usage: {
             model: MODEL,
@@ -92,5 +149,5 @@ export function generate(
     });
     child.stdin.on("error", () => {}); // reported by "close"
     child.stdin.end(buildPrompt(context, capture));
-  });
+  }).finally(() => rmSync(dir, { recursive: true, force: true }));
 }

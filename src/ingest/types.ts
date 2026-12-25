@@ -35,6 +35,8 @@ export type ContextPage = {
   aliases: string[];
   content: string;
   infobox: string;
+  /** Text as of the chapter before, set only when the page already has a revision at this chapter. */
+  before?: { content: string; infobox: string };
 };
 
 /** Everything the model may know: the wiki at chapter N, with nothing later. */
@@ -45,10 +47,12 @@ export type IngestContext = {
   refToken: string;
   homePageId: number | null;
   existingSynopsis: string;
-  /** Pages the chapter is likely about, with their text. Only these can be updated. */
+  /** Synopses of up to three chapters just before this one, oldest first. */
+  previousSynopses: { chapter: string; content: string }[];
+  /** Pages whose text the model has seen. Only these can be updated. */
   pages: ContextPage[];
-  /** Every other visible page: linkable, but the model does not see its text. */
-  otherPages: { id: number; slug: string; title: string; aliases: string[] }[];
+  /** Every other visible page: listed by title, and readable on demand. Text is blank once stored. */
+  otherPages: ContextPage[];
 };
 
 /** One reviewable change, with final markdown the wiki can store as is. */

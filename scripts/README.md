@@ -89,6 +89,8 @@ A private, local page that turns a chapter into reviewed wiki changes. It lives 
 2. Click **Generate proposals**. Claude Code runs in the background on your own login.
 3. Uncheck or edit what is wrong, then click **Apply**. Everything checked is written in one transaction, at that chapter.
 
+Claude sees the wiki as of that chapter: the latest text of every page the chapter relates to, which lines were already written for this chapter, the chapter's own synopsis, and the three synopses before it. All other pages are listed by title, and Claude opens them only when it needs them, to save tokens. It proposes only what is missing, so you can run a chapter again. Later chapters are never sent, and changes are not carried into revisions that later chapters already have.
+
 Items with a warning (for example, a quote that is not in the chapter) start unchecked. If a page changed in the wiki after the run, Apply refuses and writes nothing.
 
 Runs are stored in `.ingest/` (gitignored). The rules Claude follows are in `src/ingest/prompt.md`.

@@ -6,8 +6,16 @@ import { buildContext } from "@/ingest/context";
 import { generate } from "@/ingest/generate";
 import { buildItems } from "@/ingest/items";
 import { batchId, readBatch, saveBatch } from "@/ingest/store";
-import type { Batch, Capture } from "@/ingest/types";
+import type { Batch, Capture, ContextPage, IngestContext } from "@/ingest/types";
 import { DB_ENV, runningBatches, SERIAL_SLUG } from "./config";
+
+/** Drops the text of pages the model did not see; storing the whole wiki per run is waste. */
+const withoutUnreadText = (context: IngestContext): IngestContext => ({
+  ...context,
+  otherPages: context.otherPages.map(({ id, slug, title, aliases }) => ({
+    id, slug, title, aliases, content: "", infobox: "",
+  })),
+});
 
 /**
  * Starts a background Claude run for a chapter and returns its batch id at
@@ -29,21 +37,29 @@ export async function startIngest(
       status: "running",
       createdAt: new Date().toISOString(),
       capture,
-      context,
+      context: withoutUnreadText(context),
       items: [],
     };
     saveBatch(batch);
     runningBatches.add(id);
     // Not awaited: the run outlives this request.
     void generate(context, capture)
-      .then(({ output, usage }) =>
+      .then(({ output, usage, readSlugs }) => {
+        // Pages the model opened count as seen, so it may update them.
+        const read = (p: ContextPage) => readSlugs.includes(p.slug);
+        const seen = {
+          ...context,
+          pages: [...context.pages, ...context.otherPages.filter(read)],
+          otherPages: context.otherPages.filter((p) => !read(p)),
+        };
         saveBatch({
           ...batch,
           status: "ready",
           usage,
-          items: buildItems(output, context, capture.text),
-        }),
-      )
+          context: withoutUnreadText(seen),
+          items: buildItems(output, seen, capture.text),
+        });
+      })
       .catch((e: unknown) =>
         saveBatch({ ...batch, status: "error", error: e instanceof Error ? e.message : String(e) }),
       )
