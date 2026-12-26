@@ -295,7 +295,13 @@ export function PageReadView(props: PageReadViewProps) {
   const [selectedSuggestionIdx, setSelectedSuggestionIdx] = useState(0);
   const [subPageSearch, setSubPageSearch] = useState("");
 
-  const visibleInfoboxContent = hidePlaceholderRows(infoboxContent);
+  const [showAllInfoboxRows, setShowAllInfoboxRows] = useState(false);
+
+  const filteredInfoboxContent = hidePlaceholderRows(infoboxContent);
+  const hasHiddenInfoboxRows = filteredInfoboxContent !== infoboxContent;
+  const visibleInfoboxContent = showAllInfoboxRows
+    ? infoboxContent
+    : filteredInfoboxContent;
 
   // Build the global ref ordering: infobox first, then body content.
   const refsOrderedSections = [
@@ -304,7 +310,7 @@ export function PageReadView(props: PageReadViewProps) {
   ];
   const refsOrderedSectionKeys = refsOrderedSections.map((s) => s.key);
 
-  const hasFloaterContent = !!(floaterImageUrl || visibleInfoboxContent);
+  const hasFloaterContent = !!(floaterImageUrl || filteredInfoboxContent);
 
   const showSuggestButton =
     !!suggestionContext && !suggestionContext.isAdmin && !showSuggestionForm;
@@ -491,6 +497,17 @@ export function PageReadView(props: PageReadViewProps) {
                   wikiChapters={wikiChapters}
                 />
               </div>
+            )}
+            {hasHiddenInfoboxRows && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full text-xs text-muted-foreground"
+                aria-expanded={showAllInfoboxRows}
+                onClick={() => setShowAllInfoboxRows((v) => !v)}
+              >
+                {showAllInfoboxRows ? "Hide empty rows" : "Show all rows"}
+              </Button>
             )}
           </PageInfobox>
         )}

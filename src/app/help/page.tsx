@@ -143,7 +143,8 @@ export default function HelpPage() {
               showing key facts at a glance - things like age, occupation, or
               first appearance. Like sections, infobox rows are
               chapter-versioned. Rows left empty or set to &quot;N/A&quot; or
-              &quot;Unknown&quot; are hidden from readers.
+              &quot;Unknown&quot; are hidden from readers until they choose
+              &quot;Show all rows&quot;.
             </Text>
           </div>
 
