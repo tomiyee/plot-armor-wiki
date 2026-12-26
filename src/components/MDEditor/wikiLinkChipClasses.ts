@@ -43,7 +43,7 @@ export const WIKI_LINK_CHIP_INTERACTIVE =
  * line.
  */
 export const WIKI_LINK_CHIP_LINK =
-  "inline box-decoration-clone px-1 hover:bg-accent hover:text-accent-foreground hover:decoration-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "inline box-decoration-clone px-1.5 py-0.5 hover:bg-accent hover:text-accent-foreground hover:decoration-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /**
  * Replaces `WIKI_LINK_CHIP_LIVE` when the target page or chapter cannot be
