@@ -112,7 +112,7 @@ A page is only listed, linked and searchable for users once its visibility chapt
 Opening a page's URL directly always returns its latest content in the HTML, so search engines can index it. Anything past the reader's cutoff is collapsed behind a gate:
 
 - **Page not introduced yet:** the whole page, including its title, is gated. The gate names the intro chapter and the reader's current chapter.
-- **Page with later revisions:** the page renders at the cutoff, and its latest version is gated below it.
+- **Page with later revisions:** the page renders at the cutoff, with the gate above its title. Revealing swaps the page for its latest version; the two are never shown together.
 
 Every visitor gets the same HTML. Content must never vary by user agent, which search engines penalize as cloaking.
 

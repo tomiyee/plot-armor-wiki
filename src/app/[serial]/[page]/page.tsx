@@ -364,6 +364,67 @@ export default async function PageView(props: PageViewProps) {
     (c) => c.id === activeRedirect?.chapterId,
   );
 
+  const pageAtCutoff = (
+    <Box col className="gap-6">
+      <Box col className="gap-2">
+        <Text variant="h1">{displayTitle}</Text>
+        {redirectedFrom && (
+          <Text muted className="text-sm">
+            Redirected from{" "}
+            {isAdmin ? (
+              <Link
+                href={`/${serialSlug}/${encodeURIComponent(redirectedFrom.slug)}`}
+                className="underline hover:text-foreground"
+              >
+                {wikiPageTitles[redirectedFrom.slug]}
+              </Link>
+            ) : (
+              wikiPageTitles[redirectedFrom.slug]
+            )}
+          </Text>
+        )}
+        {introChapter && (
+          <Text muted className="text-sm">
+            Introduced in {serial.chapterType} {introChapter.displayName}
+          </Text>
+        )}
+      </Box>
+
+      <PageEditor
+        serialSlug={serialSlug}
+        pageSlug={decodedPageSlug}
+        pageId={page.id}
+        pageTitleEntries={pageTitleEntries}
+        pageRedirectEntries={pageRedirectEntries}
+        content={pageContent.content}
+        contentLastUpdatedChapterIdx={pageContent.lastUpdatedChapterIdx}
+        infoboxContent={infobox.content}
+        infoboxLastUpdatedChapterIdx={infobox.lastUpdatedChapterIdx}
+        floaterImageUrl={infobox.imageUrl}
+        allChapters={allChapters}
+        headChapterId={headChapterId}
+        readingChapterId={readingChapterId}
+        wikiPages={wikiPages}
+        pageTitles={wikiPageTitles}
+        wikiChapters={allChapters.map((c) => ({
+          name: c.displayName,
+          idx: c.idx,
+        }))}
+        chapterType={serial.chapterType}
+        introChapterId={page.introChapterId ?? null}
+        introChapterIdx={introChapter?.idx ?? null}
+        childPages={childPages}
+        parentPages={parentPages}
+        allSerialPages={allSerialPages}
+        isAdmin={isAdmin}
+        isAuthenticated={isUserAuthenticated}
+        pendingSuggestionCount={pendingSuggestionCount}
+        pendingSuggestions={pendingSuggestions}
+        myPageSuggestions={myPageSuggestions}
+      />
+    </Box>
+  );
+
   return (
     <main>
       <EditModeAdminSetter isAdmin={isAdmin} />
@@ -398,78 +459,23 @@ export default async function PageView(props: PageViewProps) {
               )}
             </Text>
 
-            <Box col className="gap-2">
-              <Text variant="h1">{displayTitle}</Text>
-              {redirectedFrom && (
-                <Text muted className="text-sm">
-                  Redirected from{" "}
-                  {isAdmin ? (
-                    <Link
-                      href={`/${serialSlug}/${encodeURIComponent(redirectedFrom.slug)}`}
-                      className="underline hover:text-foreground"
-                    >
-                      {wikiPageTitles[redirectedFrom.slug]}
-                    </Link>
-                  ) : (
-                    wikiPageTitles[redirectedFrom.slug]
-                  )}
-                </Text>
-              )}
-              {introChapter && (
-                <Text muted className="text-sm">
-                  Introduced in {serial.chapterType} {introChapter.displayName}
-                </Text>
-              )}
-            </Box>
-
-            <PageEditor
-              serialSlug={serialSlug}
-              pageSlug={decodedPageSlug}
-              pageId={page.id}
-              pageTitleEntries={pageTitleEntries}
-              pageRedirectEntries={pageRedirectEntries}
-              content={pageContent.content}
-              contentLastUpdatedChapterIdx={pageContent.lastUpdatedChapterIdx}
-              infoboxContent={infobox.content}
-              infoboxLastUpdatedChapterIdx={infobox.lastUpdatedChapterIdx}
-              floaterImageUrl={infobox.imageUrl}
-              allChapters={allChapters}
-              headChapterId={headChapterId}
-              readingChapterId={readingChapterId}
-              wikiPages={wikiPages}
-              pageTitles={wikiPageTitles}
-              wikiChapters={allChapters.map((c) => ({
-                name: c.displayName,
-                idx: c.idx,
-              }))}
-              chapterType={serial.chapterType}
-              introChapterId={page.introChapterId ?? null}
-              introChapterIdx={introChapter?.idx ?? null}
-              childPages={childPages}
-              parentPages={parentPages}
-              allSerialPages={allSerialPages}
-              isAdmin={isAdmin}
-              isAuthenticated={isUserAuthenticated}
-              pendingSuggestionCount={pendingSuggestionCount}
-              pendingSuggestions={pendingSuggestions}
-              myPageSuggestions={myPageSuggestions}
-            />
-
-            {latestRevision && latestRevision.idx > cutoffIdx && (
+            {latestRevision && latestRevision.idx > cutoffIdx ? (
               <SpoilerGate
                 key={page.id}
                 message="This page has later content."
                 contentChapterLabel={chapterLabel(latestRevision.displayName)}
                 readerChapterLabel={readerChapterLabel}
+                safeContent={pageAtCutoff}
               >
                 <LatestPageView
                   page={page}
                   serial={serial}
                   chapters={chapterList}
                   latestChapterName={latestRevision.displayName}
-                  titleAs="h2"
                 />
               </SpoilerGate>
+            ) : (
+              pageAtCutoff
             )}
           </Box>
       </PageContainer>

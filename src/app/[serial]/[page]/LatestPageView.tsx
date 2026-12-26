@@ -22,11 +22,6 @@ type LatestPageViewProps = {
   chapters: ChapterRow[];
   /** Display name of the latest chapter the page covers. */
   latestChapterName: string;
-  /**
-   * Title element. Use "h2" when the page already has its own "h1".
-   * @default "h1"
-   */
-  titleAs?: "h1" | "h2";
 };
 
 /**
@@ -34,13 +29,7 @@ type LatestPageViewProps = {
  * Contains spoilers: only render it inside `<SpoilerGate>`.
  */
 export async function LatestPageView(props: LatestPageViewProps) {
-  const {
-    page,
-    serial,
-    chapters,
-    latestChapterName,
-    titleAs = "h1",
-  } = props;
+  const { page, serial, chapters, latestChapterName } = props;
 
   const [content, infobox, childPages, { resolvedTitle }, serialPages] =
     await Promise.all([
@@ -62,9 +51,7 @@ export async function LatestPageView(props: LatestPageViewProps) {
 
   return (
     <Box col className="gap-6">
-      <Text variant="h1" as={titleAs}>
-        {resolvedTitle ?? page.name}
-      </Text>
+      <Text variant="h1">{resolvedTitle ?? page.name}</Text>
       <PageReadView
         serialSlug={serial.slug}
         pageId={page.id}
