@@ -5,6 +5,7 @@ import { Quote } from "lucide-react";
 import { RefContext } from "./RefContext";
 import {
   WIKI_LINK_CHIP_BASE,
+  WIKI_LINK_CHIP_EDITOR,
   WIKI_LINK_CHIP_INTERACTIVE,
 } from "./wikiLinkChipClasses";
 
@@ -49,7 +50,7 @@ export function RefChip(props: RefChipProps) {
       contentEditable={false}
       data-ref-key={nodeKey}
       onClick={nodeKey ? handleClick : undefined}
-      className={`${WIKI_LINK_CHIP_BASE}${nodeKey ? ` ${WIKI_LINK_CHIP_INTERACTIVE}` : ""}`}
+      className={`${WIKI_LINK_CHIP_BASE} ${WIKI_LINK_CHIP_EDITOR} text-foreground${nodeKey ? ` ${WIKI_LINK_CHIP_INTERACTIVE}` : ""}`}
     >
       <span className="text-xs text-muted-foreground mr-0.5">ref</span>
       {displayValue}

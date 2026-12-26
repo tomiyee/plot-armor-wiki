@@ -5,7 +5,9 @@ import { WikiLinkContext } from "./WikiLinkContext";
 import {
   WIKI_LINK_CHIP_BASE,
   WIKI_LINK_CHIP_DEAD,
+  WIKI_LINK_CHIP_EDITOR,
   WIKI_LINK_CHIP_INTERACTIVE,
+  WIKI_LINK_CHIP_LIVE,
 } from "./wikiLinkChipClasses";
 
 type WikiLinkChipProps = {
@@ -82,7 +84,7 @@ export function WikiLinkChip(props: WikiLinkChipProps) {
       data-wiki-key={nodeKey}
       onClick={nodeKey ? handleClick : undefined}
       title={isDead ? deadLabel : undefined}
-      className={`${WIKI_LINK_CHIP_BASE}${nodeKey ? ` ${WIKI_LINK_CHIP_INTERACTIVE}` : ""}${isDead ? ` ${WIKI_LINK_CHIP_DEAD}` : ""}`}
+      className={`${WIKI_LINK_CHIP_BASE} ${WIKI_LINK_CHIP_EDITOR} ${isDead ? WIKI_LINK_CHIP_DEAD : WIKI_LINK_CHIP_LIVE}${nodeKey ? ` ${WIKI_LINK_CHIP_INTERACTIVE}` : ""}`}
     >
       {label}
       {showActualName && (
