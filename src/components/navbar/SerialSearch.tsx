@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { SearchIcon } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
+import { Text } from "@/components/ui/Text";
 import { Tooltip } from "@/components/ui/Tooltip";
 import {
   Command,
@@ -191,7 +192,17 @@ export function SerialSearch(props: SerialSearchProps) {
                 value={page.name}
                 onSelect={() => handleSelect(page.slug)}
               >
-                {page.name}
+                <div className="flex min-w-0 flex-col">
+                  {page.name}
+                  {page.matchedTitle && (
+                    <Text as="span" muted className="text-xs">
+                      {page.matchedTitle.isRedirect
+                        ? "Redirected from"
+                        : "Previously"}{" "}
+                      &ldquo;{page.matchedTitle.title}&rdquo;
+                    </Text>
+                  )}
+                </div>
               </CommandItem>
             ))}
             {isAdmin && query.trim() && (

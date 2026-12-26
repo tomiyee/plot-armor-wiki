@@ -31,6 +31,7 @@ import {
 } from "@/lib/page-redirects";
 import type {
   PageStub,
+  MatchedPageTitle,
   SerialPageStub,
   ParentPageStub,
   WikiPageRow,
@@ -704,12 +705,17 @@ export const SEARCH_RESULT_LIMIT = 20;
  *
  * Does NOT resolve chapter-versioned titles — call `resolvePageTitlesAtIdx` on the
  * returned IDs and fall back to `name` when no title row exists.
+ *
+ * `matchedTitles` lists the revealed titles that matched: the page's own first,
+ * then those of pages redirecting to it, each newest first. A match on the
+ * canonical `name` alone is not listed, because that name may never have been
+ * revealed as a title and so must not be shown to the reader.
  */
 export async function searchPagesByNameAtIdx(
   serialId: number,
   cutoffIdx: number,
   query: string,
-): Promise<PageStub[]> {
+): Promise<(PageStub & { matchedTitles: MatchedPageTitle[] })[]> {
   const trimmed = query.trim();
   if (!trimmed) return [];
 
@@ -748,12 +754,41 @@ export async function searchPagesByNameAtIdx(
     matches.map((p) => redirects.get(p.id) ?? p.id),
   );
 
-  return db
-    .select({ id: pages.id, name: pages.name, slug: pages.slug })
-    .from(pages)
-    .where(inArray(pages.id, [...survivingIds]))
-    .orderBy(asc(pages.name))
-    .limit(SEARCH_RESULT_LIMIT);
+  const [results, titleRows] = await Promise.all([
+    db
+      .select({ id: pages.id, name: pages.name, slug: pages.slug })
+      .from(pages)
+      .where(inArray(pages.id, [...survivingIds]))
+      .orderBy(asc(pages.name))
+      .limit(SEARCH_RESULT_LIMIT),
+    db
+      .select({ pageId: pageTitles.pageId, title: pageTitles.title })
+      .from(pageTitles)
+      .innerJoin(chapters, eq(pageTitles.chapterId, chapters.id))
+      .where(
+        and(
+          inArray(
+            pageTitles.pageId,
+            matches.map((p) => p.id),
+          ),
+          lte(chapters.idx, cutoffIdx),
+          ilike(pageTitles.title, pattern),
+        ),
+      )
+      .orderBy(desc(chapters.idx)),
+  ]);
+
+  return results.map((page) => ({
+    ...page,
+    matchedTitles: [
+      ...titleRows
+        .filter((t) => t.pageId === page.id)
+        .map((t) => ({ title: t.title, isRedirect: false })),
+      ...titleRows
+        .filter((t) => redirects.get(t.pageId) === page.id)
+        .map((t) => ({ title: t.title, isRedirect: true })),
+    ],
+  }));
 }
 
 /**

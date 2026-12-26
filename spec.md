@@ -229,7 +229,7 @@ Read it like other temporal data: the row with the highest chapter index `<= N` 
 ## Rules
 
 - **Before the reveal**, both pages behave normally.
-- **From the reveal on**, the page's URL temporarily redirects to the surviving page, which shows a "Redirected from" note. Search and page lists show only the surviving page, and search finds it by either name. Existing links keep their text.
+- **From the reveal on**, the page's URL temporarily redirects to the surviving page, which shows a "Redirected from" note. Search and page lists show only the surviving page, and search finds it by either name. A result found through an older or redirected title says so beneath its name. Existing links keep their text.
 - **Content is never merged automatically.** An editor writes the combined text as a revision of the surviving page. Earlier revisions of both pages stay intact.
 - **Spoiler safety:** redirects are resolved on the server at the reader's cutoff. A future redirect is never sent to the browser, and the "Redirected from" note is verified rather than taken from the URL.
 - **Chains** (A to B to C) lead to the final page. **Cycles** are rejected at every chapter.
