@@ -108,7 +108,9 @@ export default function HelpPage() {
               Your chapter cutoff is the furthest chapter you have read. It is
               stored per serial and can be changed at any time via the chapter
               selector in the top navigation bar. Everything beyond your cutoff
-              stays hidden unless you choose to reveal it on a page.
+              stays hidden unless you choose to reveal it on a page. To stop
+              seeing the banner on pages with later content, close it. You can
+              bring it back from the account menu.
             </Text>
           </div>
 

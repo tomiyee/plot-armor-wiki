@@ -3,12 +3,13 @@
 import { useState } from "react";
 import { UserIcon, LogInIcon, HelpCircleIcon } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { SpoilerBannerMenuItem } from "@/components/navbar/SpoilerBannerMenuItem";
 import { ThemeMenuItem } from "@/components/navbar/ThemeMenuItem";
 import { Menu, MenuItem } from "@/components/ui/Menu";
 
 /**
  * User icon button for unauthenticated visitors. Opens a dropdown with a
- * "Sign in" link and a theme toggle. Always visible regardless of screen size
+ * "Sign in" link, a theme toggle and the spoiler banner setting. Always visible regardless of screen size
  * so there's always a way to authenticate and change the theme on narrow viewports.
  *
  * @example
@@ -30,6 +31,7 @@ export function UnauthMenu() {
             Help
           </MenuItem>
           <ThemeMenuItem />
+          <SpoilerBannerMenuItem />
           <MenuItem
             onClick={() => {
               setOpen(false);

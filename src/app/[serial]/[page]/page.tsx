@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import Link from "next/link";
@@ -25,6 +26,7 @@ import { PageEditor } from "./PageEditor";
 import { PageRedirectNotice } from "./PageRedirectNotice";
 import { LatestPageView } from "./LatestPageView";
 import { SpoilerGate } from "@/components/SpoilerGate";
+import { LATER_CONTENT_BANNER_COOKIE } from "@/lib/later-content-banner";
 import { EditModeAdminSetter } from "@/contexts/EditModeContext";
 import { isSerialAdmin, isAuthenticated } from "@/lib/auth-guard";
 import {
@@ -364,6 +366,9 @@ export default async function PageView(props: PageViewProps) {
     (c) => c.id === activeRedirect?.chapterId,
   );
 
+  const isBannerHidden =
+    (await cookies()).get(LATER_CONTENT_BANNER_COOKIE)?.value === "1";
+
   const pageAtCutoff = (
     <Box col className="gap-6">
       <Box col className="gap-2">
@@ -466,6 +471,7 @@ export default async function PageView(props: PageViewProps) {
                 contentChapterLabel={chapterLabel(latestRevision.displayName)}
                 readerChapterLabel={readerChapterLabel}
                 safeContent={pageAtCutoff}
+                initialBannerHidden={isBannerHidden}
               >
                 <LatestPageView
                   page={page}

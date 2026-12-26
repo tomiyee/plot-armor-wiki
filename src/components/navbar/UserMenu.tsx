@@ -5,6 +5,7 @@ import Image from "next/image";
 import { HelpCircleIcon } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { SignOutButton } from "@/components/navbar/SignOutButton";
+import { SpoilerBannerMenuItem } from "@/components/navbar/SpoilerBannerMenuItem";
 import { ThemeMenuItem } from "@/components/navbar/ThemeMenuItem";
 import { Menu, MenuItem } from "../ui/Menu";
 
@@ -39,6 +40,7 @@ export function UserMenu(props: UserMenuProps) {
             Help
           </MenuItem>
           <ThemeMenuItem />
+          <SpoilerBannerMenuItem />
           <SignOutButton />
         </>
       }
