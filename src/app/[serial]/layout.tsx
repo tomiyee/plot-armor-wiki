@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getSerialBySlug } from "@/data/serials/queries";
 import {
@@ -21,6 +22,26 @@ interface SerialLayoutProps {
   children: React.ReactNode;
   /** Next.js dynamic route params containing the `serial` slug. */
   params: Promise<{ serial: string }>;
+}
+
+/**
+ * Titles the serial home and gives child routes a "Page · Serial · PlotArmor"
+ * template. The template repeats the site name because Next.js applies only
+ * the nearest parent template, not the root one too.
+ */
+export async function generateMetadata(
+  props: Pick<SerialLayoutProps, "params">,
+): Promise<Metadata> {
+  const { params } = props;
+  const { serial: serialSlug } = await params;
+  const serial = await getSerialBySlug(serialSlug);
+  if (!serial) return {};
+  return {
+    title: {
+      default: serial.title,
+      template: `%s · ${serial.title} · PlotArmor`,
+    },
+  };
 }
 
 /**

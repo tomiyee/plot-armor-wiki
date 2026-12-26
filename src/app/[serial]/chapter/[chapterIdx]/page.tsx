@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getSerialBySlug } from "@/data/serials/queries";
@@ -30,6 +31,19 @@ import type { SuggestionStatus } from "@/types";
 interface ChapterPageProps {
   /** Next.js dynamic route params: `serial` slug and `chapterIdx` string. */
   params: Promise<{ serial: string; chapterIdx: string }>;
+}
+
+/** Titles the tab with the chapter display name, e.g. "1.00 · The Wandering Inn · PlotArmor". */
+export async function generateMetadata(props: ChapterPageProps): Promise<Metadata> {
+  const { params } = props;
+  const { serial: serialSlug, chapterIdx: chapterIdxRaw } = await params;
+  const chapterIdx = parseInt(chapterIdxRaw, 10);
+  if (isNaN(chapterIdx)) return {};
+  const serial = await getSerialBySlug(serialSlug);
+  if (!serial) return {};
+  const chapter = await getChapterBySerialAndIdx(serial.id, chapterIdx);
+  if (!chapter) return {};
+  return { title: chapter.displayName };
 }
 
 /** Server Component for the chapter detail page: synopsis, introduced pages, and suggestion workflow. */

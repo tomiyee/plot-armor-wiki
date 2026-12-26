@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { Text } from "@/components/ui/Text";
 import { MainScrollArea } from "@/components/ui/MainScrollArea";
+
+export const metadata: Metadata = { title: "Help" };
 
 /**
  * Static server-rendered documentation page for PlotArmor Wiki.

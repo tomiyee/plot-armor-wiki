@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
@@ -19,6 +20,11 @@ const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
 });
+
+/** Site-wide title defaults; child segments fill `%s` with their own title. */
+export const metadata: Metadata = {
+  title: { default: "PlotArmor", template: "%s · PlotArmor" },
+};
 
 type RootLayoutProps = Readonly<{
   children: React.ReactNode;

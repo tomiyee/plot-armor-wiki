@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { isSiteAdmin } from "@/lib/auth-guard";
 import { getAdminDbEnv } from "@/lib/admin-db";
 import { AdminDbToggle } from "./AdminDbToggle";
 import { MainScrollArea } from "@/components/ui/MainScrollArea";
+
+export const metadata: Metadata = { title: "Admin" };
 
 type AdminLayoutProps = {
   /** Admin tool page. */

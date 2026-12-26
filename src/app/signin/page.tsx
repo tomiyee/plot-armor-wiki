@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { isDevLoginEnabled, signIn } from "@/auth";
 import { headers } from "next/headers";
 import { Button } from "@/components/ui/Button";
 import { Text } from "@/components/ui/Text";
 import { MainScrollArea } from "@/components/ui/MainScrollArea";
+
+export const metadata: Metadata = { title: "Sign in" };
 
 /**
  * Custom sign-in page replacing the default NextAuth UI.

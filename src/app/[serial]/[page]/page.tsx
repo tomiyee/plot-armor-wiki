@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import Link from "next/link";
@@ -30,6 +31,30 @@ import { restorePage } from "./actions";
 interface PageViewProps {
   /** Next.js dynamic route params: `serial` slug and `page` slug. */
   params: Promise<{ serial: string; page: string }>;
+}
+
+/**
+ * Uses the page title at the reader's cutoff. Hidden and deleted pages get a
+ * generic title so the browser tab does not leak spoilers.
+ */
+export async function generateMetadata(props: PageViewProps): Promise<Metadata> {
+  const { params } = props;
+  const { serial: serialSlug, page: pageParam } = await params;
+  const serial = await getSerialBySlug(serialSlug);
+  if (!serial) return {};
+  const [{ cutoffIdx }, page] = await Promise.all([
+    getChapterCutoff(serial.id),
+    fetchPageAtSlug(serial.id, decodeURIComponent(pageParam)),
+  ]);
+  if (!page || page.deletedAt) return { title: "Page not found" };
+  const introChapter = page.introChapterId
+    ? await fetchChapterById(page.introChapterId)
+    : null;
+  if (introChapter && introChapter.idx > cutoffIdx) {
+    return { title: "Hidden page" };
+  }
+  const titles = await resolvePageTitlesAtIdx([page.id], cutoffIdx);
+  return { title: titles.get(page.id) ?? page.name };
 }
 
 /** Server Component that renders a wiki page at the reader's chapter cutoff. */
