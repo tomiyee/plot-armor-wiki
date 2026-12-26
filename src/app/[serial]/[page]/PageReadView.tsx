@@ -212,10 +212,6 @@ type RefAwareMarkdownProps = {
   sectionKey: string;
   /** Raw markdown to render; scanned for `{{ref|token}}` to register with the refs context. */
   markdown: string;
-  /** Use the compact infobox styling. */
-  infobox?: boolean;
-  /** Omit the trailing reference list; the body's list covers page-wide refs. */
-  hideRefList?: boolean;
   serialSlug?: string;
   pageTitles?: Record<string, string>;
   chapterType?: string;
@@ -240,6 +236,59 @@ function RefAwareMarkdown(props: RefAwareMarkdownProps) {
     >
       {markdown}
     </MarkdownRenderer>
+  );
+}
+
+type InfoboxFieldsProps = {
+  /** The full infobox markdown, including placeholder rows. */
+  markdown: string;
+  /** `markdown` without its placeholder rows; equal to it when there are none. */
+  filteredMarkdown: string;
+  serialSlug: string;
+  pageTitles?: Record<string, string>;
+  chapterType?: string;
+  wikiChapters?: Record<string, number>;
+};
+
+/**
+ * Infobox rows with a toggle for the hidden placeholder ones. Owns the toggle
+ * state and always registers refs from the full markdown, so toggling neither
+ * re-renders the article body nor renumbers its references.
+ */
+function InfoboxFields(props: InfoboxFieldsProps) {
+  const { markdown, filteredMarkdown, ...rest } = props;
+  const [showAllRows, setShowAllRows] = useState(false);
+  const { ordinalMap, quotesMap } = useWikiPageRefs("infobox", markdown);
+  const visibleMarkdown = showAllRows ? markdown : filteredMarkdown;
+
+  return (
+    <>
+      {visibleMarkdown && (
+        // The paragraph rules pair up the Fields editor's format, a bold-only
+        // label paragraph followed by a value paragraph. Tables don't use them.
+        <div className="[&_p]:mb-1 [&_p:has(>strong:only-child)]:mt-3 [&_p:has(>strong:only-child)]:mb-0.5 [&_p:has(>strong:only-child)]:text-xs [&_p:has(>strong:only-child)]:uppercase [&_p:has(>strong:only-child)]:tracking-wide [&_p:has(>strong:only-child)]:text-muted-foreground [&>div>p:first-child]:mt-0">
+          <MarkdownRenderer
+            infobox
+            refOrdinalMap={ordinalMap}
+            refQuotesMap={quotesMap}
+            {...rest}
+          >
+            {visibleMarkdown}
+          </MarkdownRenderer>
+        </div>
+      )}
+      {filteredMarkdown !== markdown && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="w-full text-xs text-muted-foreground"
+          aria-expanded={showAllRows}
+          onClick={() => setShowAllRows((v) => !v)}
+        >
+          {showAllRows ? "Hide empty rows" : "Show all rows"}
+        </Button>
+      )}
+    </>
   );
 }
 
@@ -295,22 +344,15 @@ export function PageReadView(props: PageReadViewProps) {
   const [selectedSuggestionIdx, setSelectedSuggestionIdx] = useState(0);
   const [subPageSearch, setSubPageSearch] = useState("");
 
-  const [showAllInfoboxRows, setShowAllInfoboxRows] = useState(false);
-
   const filteredInfoboxContent = hidePlaceholderRows(infoboxContent);
-  const hasHiddenInfoboxRows = filteredInfoboxContent !== infoboxContent;
-  const visibleInfoboxContent = showAllInfoboxRows
-    ? infoboxContent
-    : filteredInfoboxContent;
+  const hasFloaterContent = !!(floaterImageUrl || filteredInfoboxContent);
 
   // Build the global ref ordering: infobox first, then body content.
   const refsOrderedSections = [
-    { key: "infobox", markdown: visibleInfoboxContent },
+    { key: "infobox", markdown: hasFloaterContent ? infoboxContent : "" },
     { key: "content", markdown: content ?? "" },
   ];
   const refsOrderedSectionKeys = refsOrderedSections.map((s) => s.key);
-
-  const hasFloaterContent = !!(floaterImageUrl || filteredInfoboxContent);
 
   const showSuggestButton =
     !!suggestionContext && !suggestionContext.isAdmin && !showSuggestionForm;
@@ -482,32 +524,15 @@ export function PageReadView(props: PageReadViewProps) {
       <div className="overflow-hidden">
         {hasFloaterContent && (
           <PageInfobox title={pageTitle} imageUrl={floaterImageUrl}>
-            {visibleInfoboxContent && (
-              // The paragraph rules pair up the older format, a bold-only label
-              // paragraph followed by a value paragraph. Tables don't use them.
-              <div className="[&_p]:mb-1 [&_p:has(>strong:only-child)]:mt-3 [&_p:has(>strong:only-child)]:mb-0.5 [&_p:has(>strong:only-child)]:text-xs [&_p:has(>strong:only-child)]:uppercase [&_p:has(>strong:only-child)]:tracking-wide [&_p:has(>strong:only-child)]:text-muted-foreground [&>div>p:first-child]:mt-0">
-                <RefAwareMarkdown
-                  sectionKey="infobox"
-                  markdown={visibleInfoboxContent}
-                  infobox
-                  hideRefList
-                  serialSlug={serialSlug}
-                  pageTitles={pageTitles}
-                  chapterType={chapterType}
-                  wikiChapters={wikiChapters}
-                />
-              </div>
-            )}
-            {hasHiddenInfoboxRows && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="w-full text-xs text-muted-foreground"
-                aria-expanded={showAllInfoboxRows}
-                onClick={() => setShowAllInfoboxRows((v) => !v)}
-              >
-                {showAllInfoboxRows ? "Hide empty rows" : "Show all rows"}
-              </Button>
+            {infoboxContent && (
+              <InfoboxFields
+                markdown={infoboxContent}
+                filteredMarkdown={filteredInfoboxContent}
+                serialSlug={serialSlug}
+                pageTitles={pageTitles}
+                chapterType={chapterType}
+                wikiChapters={wikiChapters}
+              />
             )}
           </PageInfobox>
         )}

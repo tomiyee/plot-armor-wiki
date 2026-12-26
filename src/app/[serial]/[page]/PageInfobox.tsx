@@ -31,18 +31,33 @@ export function PageInfobox(props: PageInfoboxProps) {
   // The reference list links back to citations in here, and the browser cannot
   // scroll to a target inside a collapsed box.
   useEffect(() => {
-    const revealTarget = () => {
-      const target = document.getElementById(window.location.hash.slice(1));
+    const revealTarget = (hash: string) => {
+      const target = document.getElementById(hash.slice(1));
       if (!target || !contentRef.current?.contains(target)) return;
       flushSync(() => setIsExpanded(true));
       target.scrollIntoView();
     };
-    window.addEventListener("hashchange", revealTarget);
-    return () => window.removeEventListener("hashchange", revealTarget);
+    const handleHashChange = () => revealTarget(window.location.hash);
+    // Clicking a link to the current hash fires no `hashchange`.
+    const handleClick = (event: MouseEvent) => {
+      if (!(event.target instanceof Element)) return;
+      const link = event.target.closest<HTMLAnchorElement>('a[href^="#"]');
+      if (link && link.hash === window.location.hash) revealTarget(link.hash);
+    };
+    // The page may load with the hash already set. `flushSync` cannot run
+    // inside an effect, so wait a frame.
+    const frame = requestAnimationFrame(handleHashChange);
+    window.addEventListener("hashchange", handleHashChange);
+    document.addEventListener("click", handleClick);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("hashchange", handleHashChange);
+      document.removeEventListener("click", handleClick);
+    };
   }, []);
 
   return (
-    <aside className="float-none w-full mb-4 sm:float-right sm:w-72 sm:ml-4 rounded-lg border border-border bg-muted/40 p-3 flex flex-col gap-2">
+    <aside className="mb-4 sm:float-right sm:w-72 sm:ml-4 rounded-lg border border-border bg-muted/40 p-3 flex flex-col gap-2">
       <Text
         as="div"
         className="hidden text-center font-semibold text-foreground sm:block"

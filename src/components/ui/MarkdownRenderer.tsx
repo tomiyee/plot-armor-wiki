@@ -21,7 +21,8 @@ type MarkdownRendererProps = {
   /** Use smaller text sizing (e.g. inside reference panels). Defaults to false. */
   sm?: boolean;
   /**
-   * Style tables as compact label/value rows, for the page infobox. Implies `sm`.
+   * Style tables as compact label/value rows, for the page infobox. Implies `sm`
+   * and omits the reference list, since the body's list covers infobox refs.
    * @default false
    */
   infobox?: boolean;
@@ -62,8 +63,6 @@ type MarkdownRendererProps = {
    * When omitted, both maps are computed from this markdown alone.
    */
   refQuotesMap?: Map<string, string[]>;
-  /** Skip the appended reference list (e.g. infobox, whose refs are listed under the body). */
-  hideRefList?: boolean;
 };
 
 const COMPONENTS: Components = {
@@ -390,7 +389,6 @@ export function MarkdownRenderer(props: MarkdownRendererProps) {
     wikiChapters,
     refOrdinalMap,
     refQuotesMap,
-    hideRefList = false,
   } = props;
 
   // Without page-level maps, number refs from this markdown alone.
@@ -440,7 +438,7 @@ export function MarkdownRenderer(props: MarkdownRendererProps) {
       >
         {children}
       </ReactMarkdown>
-      {!hideRefList && (
+      {!infobox && (
         <RefList
           ordinalMap={ordinalMap}
           quotesMap={quotesMap}

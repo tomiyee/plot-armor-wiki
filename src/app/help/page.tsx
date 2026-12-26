@@ -144,7 +144,8 @@ export default function HelpPage() {
               first appearance. Like sections, infobox rows are
               chapter-versioned. Rows left empty or set to &quot;N/A&quot; or
               &quot;Unknown&quot; are hidden from readers until they choose
-              &quot;Show all rows&quot;.
+              &quot;Show all rows&quot;. An infobox with no other rows and no
+              image is not shown at all.
             </Text>
           </div>
 
