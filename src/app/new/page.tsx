@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import NewSerialForm from "./NewSerialForm";
 import { AccessNotice } from "@/components/AccessNotice";
@@ -6,6 +7,8 @@ import { cn } from "@/lib/utils";
 import { isAuthenticated } from "@/lib/auth-guard";
 import { fetchAllSerials } from "@/data/serials/queries";
 import { MainScrollArea } from "@/components/ui/MainScrollArea";
+
+export const metadata: Metadata = { title: "Create a wiki" };
 
 type NewSerialPageProps = {
   /** Query params; `title` pre-fills the title field (e.g. from a no-results search). */

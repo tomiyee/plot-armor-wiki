@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
@@ -5,6 +6,8 @@ import { PageContainer } from "@/components/ui/PageContainer";
 import { Text } from "@/components/ui/Text";
 import { UsernameForm } from "./UsernameForm";
 import { MainScrollArea } from "@/components/ui/MainScrollArea";
+
+export const metadata: Metadata = { title: "Choose a username" };
 
 export default async function OnboardingPage() {
   const session = await auth();
