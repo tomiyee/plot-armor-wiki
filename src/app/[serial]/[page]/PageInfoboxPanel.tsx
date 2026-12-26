@@ -147,7 +147,7 @@ export function PageInfoboxPanel(props: PageInfoboxPanelProps) {
         return disabled ? (
           <Tooltip
             key={m}
-            content="This infobox has content that is not simple label/value pairs, so it can only be edited as markdown."
+            content="This infobox is not a simple two-column table of label/value pairs, so it can only be edited as markdown."
           >
             {button}
           </Tooltip>
