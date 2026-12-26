@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import Link from "next/link";
@@ -14,6 +15,7 @@ import {
   fetchPageInfoboxAtIdx,
   fetchPageChildPagesAtIdx,
   fetchPageTitleEntriesAtIdx,
+  fetchPageLatestRevisionChapter,
 } from "@/data/pages/queries";
 import { Text } from "@/components/ui/Text";
 import { Box } from "@/components/ui/Box";
@@ -21,6 +23,8 @@ import { PageContainer } from "@/components/ui/PageContainer";
 import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
 import { PageEditor } from "./PageEditor";
 import { PageRedirectNotice } from "./PageRedirectNotice";
+import { LatestPageView } from "./LatestPageView";
+import { SpoilerGate } from "@/components/SpoilerGate";
 import { EditModeAdminSetter } from "@/contexts/EditModeContext";
 import { isSerialAdmin, isAuthenticated } from "@/lib/auth-guard";
 import {
@@ -37,7 +41,64 @@ interface PageViewProps {
   searchParams: Promise<{ from?: string | string[] }>;
 }
 
-/** Server Component that renders a wiki page at the reader's chapter cutoff. */
+/**
+ * Search and social metadata. A page with anything past the first chapter gets
+ * no search snippet or image preview, because its HTML includes the gated
+ * spoilers. Social previews ignore `nosnippet`, so their text is always neutral.
+ *
+ * The title is always public. It is the one from the intro chapter, or the
+ * reader's cutoff if later, so later renames never appear in search results.
+ */
+export async function generateMetadata(
+  props: PageViewProps,
+): Promise<Metadata> {
+  const { serial: serialSlug, page: pageParam } = await props.params;
+  const serial = await getSerialBySlug(serialSlug);
+  if (!serial) return {};
+  const page = await fetchPageAtSlug(serial.id, decodeURIComponent(pageParam));
+  if (!page || page.deletedAt || page.isHomePage) return {};
+
+  const [{ chapterList }, { cutoffIdx }, latestRevision] = await Promise.all([
+    getSerialVolumesAndChapters(serial.id),
+    getChapterCutoff(serial.id),
+    fetchPageLatestRevisionChapter(page.id),
+  ]);
+  const firstIdx = chapterList[0]?.idx ?? 0;
+  const introIdx =
+    chapterList.find((c) => c.id === page.introChapterId)?.idx ?? firstIdx;
+  const hasSpoilers = Math.max(introIdx, latestRevision?.idx ?? 0) > firstIdx;
+
+  const titles = await resolvePageTitlesAtIdx(
+    [page.id],
+    Math.max(introIdx, cutoffIdx),
+  );
+  const title = `${titles.get(page.id) ?? page.name} - ${serial.title}`;
+  const description = `A wiki page for ${serial.title}. Spoilers stay hidden until you choose to see them.`;
+  const url = `/${serialSlug}/${encodeURIComponent(page.slug)}`;
+
+  return {
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: {
+      title,
+      description,
+      url,
+      siteName: "PlotArmor",
+      type: "article",
+    },
+    twitter: { card: "summary", title, description },
+    ...(hasSpoilers && {
+      robots: { nosnippet: true, "max-image-preview": "none" },
+    }),
+  };
+}
+
+/**
+ * Renders a wiki page at the reader's chapter cutoff. Anything later is still in
+ * the HTML, behind a `<SpoilerGate>`, so search engines can index it. Every
+ * visitor gets the same markup; never vary it by user agent (that is cloaking).
+ */
 export default async function PageView(props: PageViewProps) {
   const { params, searchParams } = props;
   const { serial: serialSlug, page: pageParam } = await params;
@@ -164,11 +225,21 @@ export default async function PageView(props: PageViewProps) {
     );
   }
 
-  const introChapter = page.introChapterId
-    ? await fetchChapterById(page.introChapterId)
-    : null;
+  const [introChapter, latestRevision] = await Promise.all([
+    page.introChapterId ? fetchChapterById(page.introChapterId) : null,
+    fetchPageLatestRevisionChapter(page.id),
+  ]);
+
+  const chapterLabel = (displayName: string) =>
+    `${serial.chapterType} ${displayName}`;
+  const readingChapter = allChapters.find((c) => c.id === readingChapterId);
+  const readerChapterLabel = chapterLabel(readingChapter?.displayName ?? "");
 
   if (introChapter && introChapter.idx > cutoffIdx) {
+    const latestChapter =
+      latestRevision && latestRevision.idx > introChapter.idx
+        ? latestRevision
+        : introChapter;
     return (
       <main>
         <PageContainer>
@@ -178,11 +249,19 @@ export default async function PageView(props: PageViewProps) {
                 {serial.title}
               </Link>
             </Text>
-            <Text variant="body">
-              This page is introduced in {serial.chapterType}{" "}
-              {introChapter.displayName}. This page is hidden to prevent
-              spoilers.
-            </Text>
+            <SpoilerGate
+              key={page.id}
+              message={`This page is introduced in ${chapterLabel(introChapter.displayName)}.`}
+              contentChapterLabel={chapterLabel(latestChapter.displayName)}
+              readerChapterLabel={readerChapterLabel}
+            >
+              <LatestPageView
+                page={page}
+                serial={serial}
+                chapters={chapterList}
+                latestChapterName={latestChapter.displayName}
+              />
+            </SpoilerGate>
           </Box>
         </PageContainer>
       </main>
@@ -375,6 +454,23 @@ export default async function PageView(props: PageViewProps) {
               pendingSuggestions={pendingSuggestions}
               myPageSuggestions={myPageSuggestions}
             />
+
+            {latestRevision && latestRevision.idx > cutoffIdx && (
+              <SpoilerGate
+                key={page.id}
+                message="This page has later content."
+                contentChapterLabel={chapterLabel(latestRevision.displayName)}
+                readerChapterLabel={readerChapterLabel}
+              >
+                <LatestPageView
+                  page={page}
+                  serial={serial}
+                  chapters={chapterList}
+                  latestChapterName={latestRevision.displayName}
+                  titleAs="h2"
+                />
+              </SpoilerGate>
+            )}
           </Box>
       </PageContainer>
     </main>
