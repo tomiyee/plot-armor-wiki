@@ -10,7 +10,6 @@ import { isAuthenticated, isSerialAdmin } from "@/lib/auth-guard";
 import { NewPageForm } from "./NewPageForm";
 import { getSerialBySlug } from "@/data/serials/queries";
 import { getChapterCutoff } from "@/data/chapters/queries";
-import { resolvePageRedirectsAtIdx } from "@/data/pages/queries";
 import { getNewPageFormData } from "./queries";
 
 interface NewPagePageProps {
@@ -96,31 +95,11 @@ export default async function NewPagePage(props: NewPagePageProps) {
     );
   }
 
-  const [{ readingChapterId }, { volumeList, chapterList, existingPages }] =
-    await Promise.all([
-      getChapterCutoff(serial.id),
-      getNewPageFormData(serial.id),
-    ]);
-
-  const cutoffIdx = chapterList.find((c) => c.id === readingChapterId)?.idx ?? 0;
-  const chapterIdxById = new Map(chapterList.map((c) => [c.id, c.idx]));
-  const chapterLabelById = new Map(
-    chapterList.map((c) => [c.id, `${serial.chapterType} ${c.displayName}`]),
+  const { readingChapterId } = await getChapterCutoff(serial.id);
+  const { volumeList, chapterList, existingPages } = await getNewPageFormData(
+    serial.id,
+    readingChapterId,
   );
-
-  // Annotate future pages with their intro chapter label so the similarity warning
-  // can display "A page introduced in chapter X" without spoiling the name.
-  const redirects = await resolvePageRedirectsAtIdx(serial.id, cutoffIdx);
-  const allExistingPages = existingPages.map((page) => {
-    const p = { ...page, isRedirected: redirects.has(page.id) };
-    if (
-      p.introChapterId !== null &&
-      (chapterIdxById.get(p.introChapterId) ?? Infinity) > cutoffIdx
-    ) {
-      return { ...p, introChapterLabel: chapterLabelById.get(p.introChapterId) };
-    }
-    return p;
-  });
 
   return (
     <main>
@@ -142,7 +121,7 @@ export default async function NewPagePage(props: NewPagePageProps) {
             chapterType={serial.chapterType}
             volumeList={volumeList}
             chapterList={chapterList}
-            existingPages={allExistingPages}
+            existingPages={existingPages}
             defaultParentPageId={defaultParentPageId}
             defaultIntroChapterId={readingChapterId ?? undefined}
             defaultName={defaultName}

@@ -1,10 +1,14 @@
-/** Lowercases, strips punctuation/diacritics and leading articles so "The One-Piece!" ≈ "one piece". */
+/**
+ * Lowercases, strips punctuation/diacritics and leading articles so
+ * "The One-Piece!" ≈ "one piece". Keeps letters of every script, so non-Latin
+ * titles remain comparable.
+ */
 export function normalizeTitle(title: string): string {
   return title
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
     .trim()
     .replace(/^(the|a|an) /, "");
 }
@@ -17,7 +21,7 @@ function bigrams(s: string): Set<string> {
 }
 
 /**
- * Scores how likely two titles refer to the same serial, from 0 to 1.
+ * Scores how likely two titles refer to the same subject, from 0 to 1.
  * Combines exact/substring checks with a Dice coefficient over character
  * bigrams so typos and partial titles ("Wandering Inn" vs "The Wandering Inn")
  * still match.
@@ -39,7 +43,7 @@ export function titleSimilarity(a: string, b: string): number {
 
 /**
  * Returns the items whose title resembles `query`, best match first.
- * Used by the new-wiki form to warn about likely duplicates.
+ * Used by the new-wiki and new-page forms to warn about likely duplicates.
  *
  * @example
  * findSimilarTitles("one pice", serials, (s) => s.title); // [{ item: onePiece, score: 0.8 }]

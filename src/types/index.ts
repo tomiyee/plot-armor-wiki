@@ -206,11 +206,33 @@ export type PageTitlesAtIdx = {
   resolvedTitle: string | null;
 };
 
+/**
+ * An existing page as the new-page form sees it at the reader's cutoff: a
+ * possible parent and a possible duplicate.
+ */
+export type ExistingPageOption = {
+  /** DB primary key. */
+  id: number;
+  /** URL slug within the serial. */
+  slug: string;
+  /** Current title at the cutoff; null when the page is beyond it, so it can't be shown by mistake. */
+  title: string | null;
+  /** Names to compare a new page's name against. Never render these: they can include unrevealed names. */
+  matchTitles: string[];
+  /** Current titles of the page's visible parents. */
+  parentTitles: string[];
+  /** Chapter the page is introduced in; null for the home page. */
+  introChapterId: number | null;
+  /** Display name of the intro chapter; null for the home page. */
+  introChapterName: string | null;
+};
+
 /** All data needed to render the new-page creation form for a serial. */
 export type NewPageFormData = {
   volumeList: VolumeRow[];
   chapterList: ChapterRow[];
-  existingPages: SerialPageStub[];
+  /** Live pages ordered by title. Redirected pages are folded into the page they lead to. */
+  existingPages: ExistingPageOption[];
 };
 
 // ── Navbar / layout types ────────────────────────────────────────────────────
