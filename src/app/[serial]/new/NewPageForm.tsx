@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useFormStatus } from "react-dom";
 import Link from "next/link";
 import { createPage } from "./actions";
@@ -8,16 +8,23 @@ import { Text } from "@/components/ui/Text";
 import { Box } from "@/components/ui/Box";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonVariants } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
+import { cn } from "@/lib/utils";
+import { findDuplicatePages } from "./duplicate-pages";
 import { SimilarPagesWarning } from "./SimilarPagesWarning";
 
-import type { ChapterRow as Chapter, VolumeRow as Volume } from "@/types";
-import type { PageOption } from "./SimilarPagesWarning";
+import type {
+  ChapterRow as Chapter,
+  ExistingPageOption,
+  VolumeRow as Volume,
+} from "@/types";
 
 type SubmitButtonProps = {
   /** When true, disables the button regardless of form-pending state. */
   disabled: boolean;
+  /** When true, demotes the button to a secondary "Create anyway". */
+  isDuplicate: boolean;
 };
 
 /**
@@ -27,11 +34,16 @@ type SubmitButtonProps = {
  * first submission is in-flight.
  */
 function SubmitButton(props: SubmitButtonProps) {
-  const { disabled } = props;
+  const { disabled, isDuplicate } = props;
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" className="mt-2" disabled={disabled || pending}>
-      {pending ? "Creating…" : "Create page"}
+    <Button
+      type="submit"
+      variant={isDuplicate ? "outline" : "default"}
+      className={isDuplicate ? undefined : "flex-1"}
+      disabled={disabled || pending}
+    >
+      {pending ? "Creating…" : isDuplicate ? "Create anyway" : "Create page"}
     </Button>
   );
 }
@@ -45,8 +57,8 @@ interface NewPageFormProps {
   volumeList: Volume[];
   /** All chapters for the intro chapter selector. */
   chapterList: Chapter[];
-  /** All existing pages in the serial. Future pages carry `introChapterLabel`; visible pages do not. */
-  existingPages: PageOption[];
+  /** All existing pages in the serial, including unnamed ones beyond the reader's cutoff. */
+  existingPages: ExistingPageOption[];
   /** Pre-selected parent page id, e.g. when navigating here from a page's edit mode. */
   defaultParentPageId?: number;
   /** The user's current reading chapter cutoff; pre-selects the intro chapter and disables future chapters. */
@@ -59,6 +71,9 @@ interface NewPageFormProps {
  * Page creation form. Tracks the selected intro chapter and narrows the parent
  * page dropdown to pages that are visible at (i.e. introduced at or before) that
  * chapter, so a child page cannot reference a parent that doesn't exist yet.
+ *
+ * Never picks a parent on the user's behalf: a wrong one is easy to miss and
+ * files the page in the wrong place.
  */
 export function NewPageForm(props: NewPageFormProps) {
   const {
@@ -93,7 +108,11 @@ export function NewPageForm(props: NewPageFormProps) {
   );
   const [selectedParentPageId, setSelectedParentPageId] = useState<
     number | undefined
-  >(undefined);
+  >(
+    // Ignore ids the user couldn't have picked: deleted, redirected or future pages.
+    existingPages.find((p) => p.id === defaultParentPageId && p.title !== null)
+      ?.id,
+  );
   // Generated once per form mount. Sent as a hidden field so the server can
   // detect retried submissions and redirect to the already-created page.
   const [idempotencyKey] = useState<string>(() => crypto.randomUUID());
@@ -121,36 +140,36 @@ export function NewPageForm(props: NewPageFormProps) {
 
   // Pages visible at the selected intro chapter: home page (null introChapterId)
   // is always included; others must have been introduced at or before it.
-  // Redirected pages are left out: a child listed only there would be unreachable.
   const selectedIdx =
     selectedIntroChapterId > 0
       ? (chapterIdxById[selectedIntroChapterId] ?? Infinity)
       : Infinity;
-  const visiblePages = existingPages.filter(
-    (p) =>
-      !p.isRedirected &&
-      (p.introChapterId === null ||
-        (chapterIdxById[p.introChapterId] ?? 0) <= selectedIdx),
+  const parentPageOptions = existingPages.flatMap((p) =>
+    p.title !== null &&
+    (p.introChapterId === null ||
+      (chapterIdxById[p.introChapterId] ?? 0) <= selectedIdx)
+      ? [{ label: p.title, value: p.id }]
+      : [],
   );
-  const parentPageOptions = visiblePages.map((p) => ({
-    label: p.name,
-    value: p.id,
-  }));
 
-  // Only pre-select the defaultParentPageId if it is still visible.
-  const visibleParentDefault =
-    defaultParentPageId !== undefined &&
-    visiblePages.some((p) => p.id === defaultParentPageId)
-      ? defaultParentPageId
-      : undefined;
+  // A chosen parent that isn't visible at the selected intro chapter counts as no
+  // choice. It is remembered, so undoing the chapter change brings it back.
+  const selectedParentPage = existingPages.find(
+    (p) => p.id === selectedParentPageId,
+  );
+  const isParentAvailable = parentPageOptions.some(
+    (p) => p.value === selectedParentPageId,
+  );
+  const effectiveParentPageId = isParentAvailable
+    ? selectedParentPageId
+    : undefined;
 
-  // If the user's selection is still visible at the current intro chapter, keep it;
-  // otherwise fall back to the prop default or the first visible page.
-  const effectiveParentPageId =
-    selectedParentPageId !== undefined &&
-    parentPageOptions.some((p) => p.value === selectedParentPageId)
-      ? selectedParentPageId
-      : (visibleParentDefault ?? parentPageOptions[0]?.value);
+  const deferredName = useDeferredValue(name);
+  const duplicates = useMemo(
+    () => findDuplicatePages(deferredName, existingPages),
+    [deferredName, existingPages],
+  );
+  const exactDuplicate = duplicates.find((d) => d.isExact)?.page;
 
   const createPageAction = createPage.bind(null, serialSlug);
   const hasChapters = chapterList.length > 0;
@@ -168,16 +187,16 @@ export function NewPageForm(props: NewPageFormProps) {
           id="name"
           name="name"
           required
-          placeholder="e.g. Monkey D. Luffy"
+          placeholder="e.g. a character, place or item name"
           autoFocus
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
         {/* Warn the admin when existing pages have similar names to prevent accidental duplicates. */}
         <SimilarPagesWarning
-          name={name}
+          matches={duplicates}
           serialSlug={serialSlug}
-          existingPages={existingPages}
+          chapterType={chapterType}
         />
       </Box>
 
@@ -200,6 +219,10 @@ export function NewPageForm(props: NewPageFormProps) {
               value={selectedIntroChapterId}
               onChange={setSelectedIntroChapterId}
             />
+            <Text muted className="text-sm">
+              Readers before this {chapterTypeLabel} will not see this page or
+              its title. Pick the {chapterTypeLabel} where it first appears.
+            </Text>
           </>
         ) : (
           <Text muted className="text-sm">
@@ -231,9 +254,30 @@ export function NewPageForm(props: NewPageFormProps) {
           onChange={setSelectedParentPageId}
           placeholder="Select a parent page…"
         />
+        {selectedParentPage && !isParentAvailable && (
+          <Text role="status" className="text-sm text-destructive">
+            “{selectedParentPage.title}” can&apos;t be the parent because it is
+            introduced in {chapterType} {selectedParentPage.introChapterName},
+            after the intro {chapterTypeLabel} you picked. Select another
+            parent, or a later intro {chapterTypeLabel}.
+          </Text>
+        )}
       </Box>
 
-      <SubmitButton disabled={!hasChapters} />
+      <Box className="mt-2 gap-2">
+        {exactDuplicate && (
+          <Link
+            href={`/${serialSlug}/${exactDuplicate.slug}`}
+            className={cn(buttonVariants(), "flex-1")}
+          >
+            Open existing page
+          </Link>
+        )}
+        <SubmitButton
+          disabled={!hasChapters || effectiveParentPageId === undefined}
+          isDuplicate={exactDuplicate !== undefined}
+        />
+      </Box>
     </form>
   );
 }
