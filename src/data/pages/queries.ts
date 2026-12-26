@@ -865,6 +865,90 @@ export async function getSerialPages(
 }
 
 /**
+ * Returns every title revealed by `cutoffIdx` for the serial's live pages,
+ * newest first, so a page's first entry is its current title. Pages with no
+ * title row by then are absent; callers fall back to `pages.name`.
+ *
+ * Applies no intro-chapter filter: callers must not show titles of pages that
+ * are still beyond the cutoff.
+ *
+ * @example
+ * const titles = await fetchRevealedTitlesAtIdx(serial.id, cutoffIdx);
+ * titles.get(erin.id); // ["Erin Solstice", "Erin"]
+ */
+export async function fetchRevealedTitlesAtIdx(
+  serialId: number,
+  cutoffIdx: number,
+): Promise<Map<number, string[]>> {
+  const rows = await db
+    .select({ pageId: pageTitles.pageId, title: pageTitles.title })
+    .from(pageTitles)
+    .innerJoin(pages, eq(pageTitles.pageId, pages.id))
+    .innerJoin(chapters, eq(pageTitles.chapterId, chapters.id))
+    .where(
+      and(
+        eq(pages.serialId, serialId),
+        isNull(pages.deletedAt),
+        lte(chapters.idx, cutoffIdx),
+      ),
+    )
+    .orderBy(desc(chapters.idx));
+
+  const titles = new Map<number, string[]>();
+  for (const { pageId, title } of rows) {
+    const existing = titles.get(pageId);
+    if (existing) existing.push(title);
+    else titles.set(pageId, [title]);
+  }
+  return titles;
+}
+
+/**
+ * Maps each child page in the serial to the ids of its active parents at
+ * `cutoffIdx`. The bulk counterpart of `fetchActiveParentPagesAtIdx`, for lists
+ * that would otherwise run one query per page.
+ *
+ * Parent ids are unfiltered: they may be deleted, redirected, or not yet
+ * introduced at the cutoff.
+ *
+ * @example
+ * const parents = await fetchActiveParentIdsAtIdx(serial.id, cutoffIdx);
+ * parents.get(erin.id); // [characters.id]
+ */
+export async function fetchActiveParentIdsAtIdx(
+  serialId: number,
+  cutoffIdx: number,
+): Promise<Map<number, number[]>> {
+  const latest = await db
+    .selectDistinctOn(
+      [pageRelationships.childPageId, pageRelationships.parentPageId],
+      {
+        childPageId: pageRelationships.childPageId,
+        parentPageId: pageRelationships.parentPageId,
+        isActive: pageRelationships.isActive,
+      },
+    )
+    .from(pageRelationships)
+    .innerJoin(pages, eq(pageRelationships.childPageId, pages.id))
+    .innerJoin(chapters, eq(pageRelationships.chapterId, chapters.id))
+    .where(and(eq(pages.serialId, serialId), lte(chapters.idx, cutoffIdx)))
+    .orderBy(
+      asc(pageRelationships.childPageId),
+      asc(pageRelationships.parentPageId),
+      desc(chapters.idx),
+    );
+
+  const parents = new Map<number, number[]>();
+  for (const { childPageId, parentPageId, isActive } of latest) {
+    if (!isActive) continue;
+    const existing = parents.get(childPageId);
+    if (existing) existing.push(parentPageId);
+    else parents.set(childPageId, [parentPageId]);
+  }
+  return parents;
+}
+
+/**
  * Fetches the `serialId` for a page by its primary key. Returns `null` when the
  * page does not exist. Used by auth guards that receive only a `pageId`.
  */
