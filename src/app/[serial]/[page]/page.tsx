@@ -13,6 +13,7 @@ import {
   fetchActiveParentPagesAtIdx,
   fetchSerialPagesAtIdx,
   fetchPageContentAtIdx,
+  fetchFirstContentChapterIdx,
   fetchPageInfoboxAtIdx,
   fetchPageChildPagesAtIdx,
   fetchPageTitleEntriesAtIdx,
@@ -39,8 +40,14 @@ import { restorePage } from "./actions";
 interface PageViewProps {
   /** Next.js dynamic route params: `serial` slug and `page` slug. */
   params: Promise<{ serial: string; page: string }>;
-  /** `from`: slug of the page that redirected here; re-checked before it is shown. */
-  searchParams: Promise<{ from?: string | string[] }>;
+  /**
+   * `from`: slug of the page that redirected here; re-checked before it is shown.
+   * `edit=intro`: open the editor at the intro chapter (set after page creation).
+   */
+  searchParams: Promise<{
+    from?: string | string[];
+    edit?: string | string[];
+  }>;
 }
 
 /**
@@ -104,7 +111,7 @@ export async function generateMetadata(
 export default async function PageView(props: PageViewProps) {
   const { params, searchParams } = props;
   const { serial: serialSlug, page: pageParam } = await params;
-  const { from: fromSlug } = await searchParams;
+  const { from: fromSlug, edit: editParam } = await searchParams;
 
   const decodedPageSlug = decodeURIComponent(pageParam);
 
@@ -298,6 +305,7 @@ export default async function PageView(props: PageViewProps) {
     pendingSuggestions,
     myPageSuggestions,
     rawRedirectEntries,
+    firstContentChapterIdx,
   ] = await Promise.all([
     fetchPageContentAtIdx(page.id, cutoffIdx),
     fetchPageInfoboxAtIdx(page.id, cutoffIdx),
@@ -312,6 +320,7 @@ export default async function PageView(props: PageViewProps) {
     isAdmin
       ? fetchPageRedirectEntriesAtIdx(page.id, cutoffIdx)
       : Promise.resolve([]),
+    isAdmin ? fetchFirstContentChapterIdx(page.id) : Promise.resolve(null),
   ]);
 
   const { entries: pageTitleEntries, resolvedTitle } = pageTitlesData;
@@ -403,6 +412,7 @@ export default async function PageView(props: PageViewProps) {
         pageRedirectEntries={pageRedirectEntries}
         content={pageContent.content}
         contentLastUpdatedChapterIdx={pageContent.lastUpdatedChapterIdx}
+        firstContentChapterIdx={firstContentChapterIdx}
         infoboxContent={infobox.content}
         infoboxLastUpdatedChapterIdx={infobox.lastUpdatedChapterIdx}
         floaterImageUrl={infobox.imageUrl}
@@ -417,10 +427,10 @@ export default async function PageView(props: PageViewProps) {
         }))}
         chapterType={serial.chapterType}
         introChapterId={page.introChapterId ?? null}
-        introChapterIdx={introChapter?.idx ?? null}
         childPages={childPages}
         parentPages={parentPages}
         allSerialPages={allSerialPages}
+        openAtIntroChapter={editParam === "intro"}
         isAdmin={isAdmin}
         isAuthenticated={isUserAuthenticated}
         pendingSuggestionCount={pendingSuggestionCount}

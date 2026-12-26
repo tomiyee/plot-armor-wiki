@@ -97,6 +97,14 @@ type PageReadViewProps = {
    * @default false
    */
   isHomePage?: boolean;
+  /**
+   * Whether the page has a body version at any chapter. When the body is empty
+   * this means a later version exists; only resolved for admins.
+   * @default false
+   */
+  hasLaterContent?: boolean;
+  /** Opens the editor to fill an empty body. Provided for admins only. */
+  onWriteContent?: () => void;
   /** Prefix for reference anchor ids, needed when a second view is on the same page. */
   refIdPrefix?: string;
 };
@@ -277,6 +285,8 @@ export function PageReadView(props: PageReadViewProps) {
     subPagesAdornment,
     readingChapterName,
     isHomePage = false,
+    hasLaterContent = false,
+    onWriteContent,
     refIdPrefix,
   } = props;
 
@@ -439,6 +449,18 @@ export function PageReadView(props: PageReadViewProps) {
     return null;
   })();
 
+  const pageKind = isHomePage ? "page" : "category";
+  const writeNowButton = onWriteContent && (
+    <Button
+      type="button"
+      variant="link"
+      className="h-auto p-0 text-[length:inherit]"
+      onClick={onWriteContent}
+    >
+      Write it now
+    </Button>
+  );
+
   // Category pages without an intro render nothing here, so the wrapper is skipped
   // to avoid a blank gap above the sub-pages list.
   const bodyNode = content ? (
@@ -455,11 +477,20 @@ export function PageReadView(props: PageReadViewProps) {
     <Text muted>
       Nothing has been written on this page as of {progressLabel} yet.
       {browseHint}
+      {writeNowButton && (
+        <>
+          {hasLaterContent && ` The first version starts at a later ${chapterLabel}.`}{" "}
+          {writeNowButton}
+        </>
+      )}
     </Text>
   ) : suggestionContext?.isAdmin ? (
     // Category pages are useful without an intro, so only nudge editors.
-    <Text muted className="text-sm italic">
-      Add an intro for this category.
+    <Text muted className="text-sm">
+      {hasLaterContent
+        ? `The intro for this ${pageKind} starts at a later ${chapterLabel}, so readers don't see it here.`
+        : `This ${pageKind} has no intro yet.`}{" "}
+      {writeNowButton}
     </Text>
   ) : null;
 
