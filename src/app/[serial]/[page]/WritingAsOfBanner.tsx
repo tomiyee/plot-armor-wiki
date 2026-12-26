@@ -4,16 +4,9 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Select } from "@/components/ui/Select";
 import { Text } from "@/components/ui/Text";
-import { Button } from "@/components/ui/Button";
-import {
-  Dialog,
-  DialogBody,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/Dialog";
 import { useBannerSlot, useBannerActivate } from "@/components/ui/Banner";
 import { useEditMode } from "@/contexts/EditModeContext";
+import { SwitchChapterDialog } from "./SwitchChapterDialog";
 import type { ChapterGroupOption } from "./types";
 
 type WritingAsOfBannerProps = {
@@ -102,31 +95,11 @@ export function WritingAsOfBanner(props: WritingAsOfBannerProps) {
           slot,
         )}
 
-      {/* disablePointerDismissal prevents @base-ui from closing the dialog when
-          the same mousedown that triggered the chapter selection propagates to
-          document after the dialog mounts. */}
-      <Dialog
+      <SwitchChapterDialog
         isOpen={pendingChapterId !== null}
-        onClose={handleCancel}
-        showCloseButton={false}
-        disablePointerDismissal
-      >
-        <DialogHeader>
-          <DialogTitle>Switch chapter and discard changes?</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          You have unsaved changes. Switching to a different chapter will
-          discard your current edits and load the content for that chapter.
-        </DialogBody>
-        <DialogFooter>
-          <Button variant="outline" onClick={handleCancel}>
-            Keep editing
-          </Button>
-          <Button variant="destructive" onClick={handleConfirm}>
-            Switch chapter
-          </Button>
-        </DialogFooter>
-      </Dialog>
+        onConfirm={handleConfirm}
+        onCancel={handleCancel}
+      />
     </>
   );
 }
