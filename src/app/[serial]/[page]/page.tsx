@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import Link from "next/link";
@@ -15,6 +17,7 @@ import {
   fetchPageInfoboxAtIdx,
   fetchPageChildPagesAtIdx,
   fetchPageTitleEntriesAtIdx,
+  fetchPageLatestRevisionChapter,
 } from "@/data/pages/queries";
 import { Text } from "@/components/ui/Text";
 import { Box } from "@/components/ui/Box";
@@ -22,6 +25,9 @@ import { PageContainer } from "@/components/ui/PageContainer";
 import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
 import { PageEditor } from "./PageEditor";
 import { PageRedirectNotice } from "./PageRedirectNotice";
+import { LatestPageView } from "./LatestPageView";
+import { SpoilerGate } from "@/components/SpoilerGate";
+import { LATER_CONTENT_BANNER_COOKIE } from "@/lib/later-content-banner";
 import { EditModeAdminSetter } from "@/contexts/EditModeContext";
 import { isSerialAdmin, isAuthenticated } from "@/lib/auth-guard";
 import {
@@ -44,7 +50,64 @@ interface PageViewProps {
   }>;
 }
 
-/** Server Component that renders a wiki page at the reader's chapter cutoff. */
+/**
+ * Search and social metadata. A page with anything past the first chapter gets
+ * no search snippet or image preview, because its HTML includes the gated
+ * spoilers. Social previews ignore `nosnippet`, so their text is always neutral.
+ *
+ * The title is always public. It is the one from the intro chapter, or the
+ * reader's cutoff if later, so later renames never appear in search results.
+ */
+export async function generateMetadata(
+  props: PageViewProps,
+): Promise<Metadata> {
+  const { serial: serialSlug, page: pageParam } = await props.params;
+  const serial = await getSerialBySlug(serialSlug);
+  if (!serial) return {};
+  const page = await fetchPageAtSlug(serial.id, decodeURIComponent(pageParam));
+  if (!page || page.deletedAt || page.isHomePage) return {};
+
+  const [{ chapterList }, { cutoffIdx }, latestRevision] = await Promise.all([
+    getSerialVolumesAndChapters(serial.id),
+    getChapterCutoff(serial.id),
+    fetchPageLatestRevisionChapter(page.id),
+  ]);
+  const firstIdx = chapterList[0]?.idx ?? 0;
+  const introIdx =
+    chapterList.find((c) => c.id === page.introChapterId)?.idx ?? firstIdx;
+  const hasSpoilers = Math.max(introIdx, latestRevision?.idx ?? 0) > firstIdx;
+
+  const titles = await resolvePageTitlesAtIdx(
+    [page.id],
+    Math.max(introIdx, cutoffIdx),
+  );
+  const title = `${titles.get(page.id) ?? page.name} - ${serial.title}`;
+  const description = `A wiki page for ${serial.title}. Spoilers stay hidden until you choose to see them.`;
+  const url = `/${serialSlug}/${encodeURIComponent(page.slug)}`;
+
+  return {
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: {
+      title,
+      description,
+      url,
+      siteName: "PlotArmor",
+      type: "article",
+    },
+    twitter: { card: "summary", title, description },
+    ...(hasSpoilers && {
+      robots: { nosnippet: true, "max-image-preview": "none" },
+    }),
+  };
+}
+
+/**
+ * Renders a wiki page at the reader's chapter cutoff. Anything later is still in
+ * the HTML, behind a `<SpoilerGate>`, so search engines can index it. Every
+ * visitor gets the same markup; never vary it by user agent (that is cloaking).
+ */
 export default async function PageView(props: PageViewProps) {
   const { params, searchParams } = props;
   const { serial: serialSlug, page: pageParam } = await params;
@@ -171,11 +234,21 @@ export default async function PageView(props: PageViewProps) {
     );
   }
 
-  const introChapter = page.introChapterId
-    ? await fetchChapterById(page.introChapterId)
-    : null;
+  const [introChapter, latestRevision] = await Promise.all([
+    page.introChapterId ? fetchChapterById(page.introChapterId) : null,
+    fetchPageLatestRevisionChapter(page.id),
+  ]);
+
+  const chapterLabel = (displayName: string) =>
+    `${serial.chapterType} ${displayName}`;
+  const readingChapter = allChapters.find((c) => c.id === readingChapterId);
+  const readerChapterLabel = chapterLabel(readingChapter?.displayName ?? "");
 
   if (introChapter && introChapter.idx > cutoffIdx) {
+    const latestChapter =
+      latestRevision && latestRevision.idx > introChapter.idx
+        ? latestRevision
+        : introChapter;
     return (
       <main>
         <PageContainer>
@@ -185,11 +258,19 @@ export default async function PageView(props: PageViewProps) {
                 {serial.title}
               </Link>
             </Text>
-            <Text variant="body">
-              This page is introduced in {serial.chapterType}{" "}
-              {introChapter.displayName}. This page is hidden to prevent
-              spoilers.
-            </Text>
+            <SpoilerGate
+              key={page.id}
+              message={`This page is introduced in ${chapterLabel(introChapter.displayName)}.`}
+              contentChapterLabel={chapterLabel(latestChapter.displayName)}
+              readerChapterLabel={readerChapterLabel}
+            >
+              <LatestPageView
+                page={page}
+                serial={serial}
+                chapters={chapterList}
+                latestChapterName={latestChapter.displayName}
+              />
+            </SpoilerGate>
           </Box>
         </PageContainer>
       </main>
@@ -294,6 +375,71 @@ export default async function PageView(props: PageViewProps) {
     (c) => c.id === activeRedirect?.chapterId,
   );
 
+  const isBannerHidden =
+    (await cookies()).get(LATER_CONTENT_BANNER_COOKIE)?.value === "1";
+
+  const pageAtCutoff = (
+    <Box col className="gap-6">
+      <Box col className="gap-2">
+        <Text variant="h1">{displayTitle}</Text>
+        {redirectedFrom && (
+          <Text muted className="text-sm">
+            Redirected from{" "}
+            {isAdmin ? (
+              <Link
+                href={`/${serialSlug}/${encodeURIComponent(redirectedFrom.slug)}`}
+                className="underline hover:text-foreground"
+              >
+                {wikiPageTitles[redirectedFrom.slug]}
+              </Link>
+            ) : (
+              wikiPageTitles[redirectedFrom.slug]
+            )}
+          </Text>
+        )}
+        {introChapter && (
+          <Text muted className="text-sm">
+            Introduced in {serial.chapterType} {introChapter.displayName}
+          </Text>
+        )}
+      </Box>
+
+      <PageEditor
+        serialSlug={serialSlug}
+        pageSlug={decodedPageSlug}
+        pageId={page.id}
+        pageTitleEntries={pageTitleEntries}
+        pageRedirectEntries={pageRedirectEntries}
+        content={pageContent.content}
+        contentLastUpdatedChapterIdx={pageContent.lastUpdatedChapterIdx}
+        firstContentChapterIdx={firstContentChapterIdx}
+        infoboxContent={infobox.content}
+        infoboxLastUpdatedChapterIdx={infobox.lastUpdatedChapterIdx}
+        floaterImageUrl={infobox.imageUrl}
+        allChapters={allChapters}
+        headChapterId={headChapterId}
+        readingChapterId={readingChapterId}
+        wikiPages={wikiPages}
+        pageTitles={wikiPageTitles}
+        wikiChapters={allChapters.map((c) => ({
+          name: c.displayName,
+          idx: c.idx,
+        }))}
+        chapterType={serial.chapterType}
+        introChapterId={page.introChapterId ?? null}
+        childPages={childPages}
+        parentPages={parentPages}
+        allSerialPages={allSerialPages}
+        openAtIntroChapter={editParam === "intro"}
+        isAdmin={isAdmin}
+        isAuthenticated={isUserAuthenticated}
+        pendingSuggestionCount={pendingSuggestionCount}
+        pendingSuggestions={pendingSuggestions}
+        myPageSuggestions={myPageSuggestions}
+      />
+    </Box>
+  );
+
   return (
     <main>
       <EditModeAdminSetter isAdmin={isAdmin} />
@@ -328,63 +474,25 @@ export default async function PageView(props: PageViewProps) {
               )}
             </Text>
 
-            <Box col className="gap-2">
-              <Text variant="h1">{displayTitle}</Text>
-              {redirectedFrom && (
-                <Text muted className="text-sm">
-                  Redirected from{" "}
-                  {isAdmin ? (
-                    <Link
-                      href={`/${serialSlug}/${encodeURIComponent(redirectedFrom.slug)}`}
-                      className="underline hover:text-foreground"
-                    >
-                      {wikiPageTitles[redirectedFrom.slug]}
-                    </Link>
-                  ) : (
-                    wikiPageTitles[redirectedFrom.slug]
-                  )}
-                </Text>
-              )}
-              {introChapter && (
-                <Text muted className="text-sm">
-                  Introduced in {serial.chapterType} {introChapter.displayName}
-                </Text>
-              )}
-            </Box>
-
-            <PageEditor
-              serialSlug={serialSlug}
-              pageSlug={decodedPageSlug}
-              pageId={page.id}
-              pageTitleEntries={pageTitleEntries}
-              pageRedirectEntries={pageRedirectEntries}
-              content={pageContent.content}
-              contentLastUpdatedChapterIdx={pageContent.lastUpdatedChapterIdx}
-              firstContentChapterIdx={firstContentChapterIdx}
-              infoboxContent={infobox.content}
-              infoboxLastUpdatedChapterIdx={infobox.lastUpdatedChapterIdx}
-              floaterImageUrl={infobox.imageUrl}
-              allChapters={allChapters}
-              headChapterId={headChapterId}
-              readingChapterId={readingChapterId}
-              wikiPages={wikiPages}
-              pageTitles={wikiPageTitles}
-              wikiChapters={allChapters.map((c) => ({
-                name: c.displayName,
-                idx: c.idx,
-              }))}
-              chapterType={serial.chapterType}
-              introChapterId={page.introChapterId ?? null}
-              childPages={childPages}
-              parentPages={parentPages}
-              allSerialPages={allSerialPages}
-              openAtIntroChapter={editParam === "intro"}
-              isAdmin={isAdmin}
-              isAuthenticated={isUserAuthenticated}
-              pendingSuggestionCount={pendingSuggestionCount}
-              pendingSuggestions={pendingSuggestions}
-              myPageSuggestions={myPageSuggestions}
-            />
+            {latestRevision && latestRevision.idx > cutoffIdx ? (
+              <SpoilerGate
+                key={page.id}
+                message="This page has later content."
+                contentChapterLabel={chapterLabel(latestRevision.displayName)}
+                readerChapterLabel={readerChapterLabel}
+                safeContent={pageAtCutoff}
+                initialBannerHidden={isBannerHidden}
+              >
+                <LatestPageView
+                  page={page}
+                  serial={serial}
+                  chapters={chapterList}
+                  latestChapterName={latestRevision.displayName}
+                />
+              </SpoilerGate>
+            ) : (
+              pageAtCutoff
+            )}
           </Box>
       </PageContainer>
     </main>

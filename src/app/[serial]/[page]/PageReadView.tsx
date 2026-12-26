@@ -105,6 +105,8 @@ type PageReadViewProps = {
   hasLaterContent?: boolean;
   /** Opens the editor to fill an empty body. Provided for admins only. */
   onWriteContent?: () => void;
+  /** Prefix for reference anchor ids, needed when a second view is on the same page. */
+  refIdPrefix?: string;
 };
 
 type SubPageListProps = {
@@ -225,6 +227,7 @@ type RefAwareMarkdownProps = {
   pageTitles?: Record<string, string>;
   chapterType?: string;
   wikiChapters?: Record<string, number>;
+  refIdPrefix?: string;
 };
 
 /**
@@ -284,6 +287,7 @@ export function PageReadView(props: PageReadViewProps) {
     isHomePage = false,
     hasLaterContent = false,
     onWriteContent,
+    refIdPrefix,
   } = props;
 
   const chapterLabel = (chapterType ?? "chapter").toLowerCase();
@@ -467,6 +471,7 @@ export function PageReadView(props: PageReadViewProps) {
       pageTitles={pageTitles}
       chapterType={chapterType}
       wikiChapters={wikiChapters}
+      refIdPrefix={refIdPrefix}
     />
   ) : childPages.length === 0 ? (
     <Text muted>
@@ -524,6 +529,7 @@ export function PageReadView(props: PageReadViewProps) {
                   pageTitles={pageTitles}
                   chapterType={chapterType}
                   wikiChapters={wikiChapters}
+                  refIdPrefix={refIdPrefix}
                 />
               </div>
             )}

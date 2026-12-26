@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getSerialBySlug, fetchSerialAuthors, fetchSerialAdmins } from "@/data/serials/queries";
 import { getChapterCutoff, getSerialVolumesAndChapters } from "@/data/chapters/queries";
@@ -41,6 +42,19 @@ import { DeletedPagesButton } from "@/components/DeletedPagesButton";
 interface SerialPageProps {
   /** Next.js dynamic route params containing the `serial` slug. */
   params: Promise<{ serial: string }>;
+}
+
+/** Title and canonical URL only: this page never renders content past the cutoff. */
+export async function generateMetadata(
+  props: SerialPageProps,
+): Promise<Metadata> {
+  const { serial: serialSlug } = await props.params;
+  const serial = await getSerialBySlug(serialSlug);
+  if (!serial) return {};
+  return {
+    title: serial.title,
+    alternates: { canonical: `/${serialSlug}` },
+  };
 }
 
 /** Serial home page: metadata editor, home wiki page content, and admin controls. */
