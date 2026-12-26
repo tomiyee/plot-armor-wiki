@@ -106,7 +106,7 @@ First-time visitors default to chapter 1 with a callout to update.
 
 ### Page redirects (identity reveals)
 
-`page_redirects` makes one page redirect to another from a chapter on. Always resolve it with `resolvePageRedirectsAtIdx(serialId, cutoffIdx)`. `fetchSerialPagesAtIdx` deliberately still returns redirected pages because it also supplies wiki-link titles, so any new page list or picker must drop them itself (editor `wikiPages` carry an `isRedirected` flag). Links to a redirected page for admin work need `?redirect=no`.
+`page_redirects` makes one page redirect to another from a chapter on. Always resolve it with `resolvePageRedirectsAtIdx(serialId, cutoffIdx)`. `fetchSerialPagesAtIdx` deliberately still returns redirected pages because it also supplies wiki-link titles, so any new page list or picker must drop them itself (editor `wikiPages` carry an `isRedirected` flag). Serial admins are never redirected: `[page]/page.tsx` shows them `<PageRedirectNotice>` instead.
 
 ### Data Access Layer (DAL)
 

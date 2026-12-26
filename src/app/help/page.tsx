@@ -324,7 +324,9 @@ export default function HelpPage() {
               redirect one page to another from the chapter of the reveal.
               Earlier readers still see two separate pages. Content is not
               merged, so write the combined text on the page you keep. If only
-              one page exists, add a new title at that chapter instead.
+              one page exists, add a new title at that chapter instead. Admins
+              can still open the redirected page, which has a notice and a
+              button to the page you kept.
             </Text>
           </div>
         </section>

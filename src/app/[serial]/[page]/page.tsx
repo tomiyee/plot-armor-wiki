@@ -20,6 +20,7 @@ import { Box } from "@/components/ui/Box";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
 import { PageEditor } from "./PageEditor";
+import { PageRedirectNotice } from "./PageRedirectNotice";
 import { EditModeAdminSetter } from "@/contexts/EditModeContext";
 import { isSerialAdmin, isAuthenticated } from "@/lib/auth-guard";
 import {
@@ -32,21 +33,15 @@ import { restorePage } from "./actions";
 interface PageViewProps {
   /** Next.js dynamic route params: `serial` slug and `page` slug. */
   params: Promise<{ serial: string; page: string }>;
-  /**
-   * `from`: slug of the page that redirected here; re-checked before it is shown.
-   * `redirect=no`: opens a redirected page itself. Honored for admins only.
-   */
-  searchParams: Promise<{
-    from?: string | string[];
-    redirect?: string | string[];
-  }>;
+  /** `from`: slug of the page that redirected here; re-checked before it is shown. */
+  searchParams: Promise<{ from?: string | string[] }>;
 }
 
 /** Server Component that renders a wiki page at the reader's chapter cutoff. */
 export default async function PageView(props: PageViewProps) {
   const { params, searchParams } = props;
   const { serial: serialSlug, page: pageParam } = await params;
-  const { from: fromSlug, redirect: redirectParam } = await searchParams;
+  const { from: fromSlug } = await searchParams;
 
   const decodedPageSlug = decodeURIComponent(pageParam);
 
@@ -195,10 +190,11 @@ export default async function PageView(props: PageViewProps) {
   }
 
   // Temporary redirect (307), because the destination depends on the cutoff.
+  // Admins stay, so they can edit the page; they get a notice linking onward.
   const redirectTarget = rawWikiPages.find(
     (p) => p.id === redirects.get(page.id),
   );
-  if (redirectTarget && !(isAdmin && redirectParam === "no")) {
+  if (redirectTarget && !isAdmin) {
     redirect(
       `/${serialSlug}/${encodeURIComponent(redirectTarget.slug)}?from=${encodeURIComponent(page.slug)}`,
     );
@@ -281,11 +277,26 @@ export default async function PageView(props: PageViewProps) {
     };
   });
 
+  // The page's own latest revision, so the chapter and target always belong
+  // together. In a chain, the target page shows its own notice for the next step.
+  const activeRedirect = redirectTarget ? pageRedirectEntries.at(-1) : undefined;
+  const noticeTarget = visiblePageById.get(activeRedirect?.targetPageId ?? -1);
+  const redirectChapter = allChapters.find(
+    (c) => c.id === activeRedirect?.chapterId,
+  );
+
   return (
     <main>
       <EditModeAdminSetter isAdmin={isAdmin} />
       <PageContainer>
           <Box col className="gap-6">
+            {redirectChapter && noticeTarget && (
+              <PageRedirectNotice
+                chapterLabel={`${serial.chapterType} ${redirectChapter.displayName}`}
+                targetTitle={wikiPageTitles[noticeTarget.slug]}
+                targetHref={`/${serialSlug}/${encodeURIComponent(noticeTarget.slug)}`}
+              />
+            )}
             <Text muted className="text-sm flex items-center gap-1 flex-wrap">
               <Link href={`/${serialSlug}`} className="hover:underline">
                 {serial.title}
@@ -315,7 +326,7 @@ export default async function PageView(props: PageViewProps) {
                   Redirected from{" "}
                   {isAdmin ? (
                     <Link
-                      href={`/${serialSlug}/${encodeURIComponent(redirectedFrom.slug)}?redirect=no`}
+                      href={`/${serialSlug}/${encodeURIComponent(redirectedFrom.slug)}`}
                       className="underline hover:text-foreground"
                     >
                       {wikiPageTitles[redirectedFrom.slug]}
@@ -323,19 +334,6 @@ export default async function PageView(props: PageViewProps) {
                   ) : (
                     wikiPageTitles[redirectedFrom.slug]
                   )}
-                </Text>
-              )}
-              {redirectTarget && (
-                <Text muted className="text-sm">
-                  Readers at this {serial.chapterType.toLowerCase()} are
-                  redirected to{" "}
-                  <Link
-                    href={`/${serialSlug}/${encodeURIComponent(redirectTarget.slug)}`}
-                    className="underline hover:text-foreground"
-                  >
-                    {wikiPageTitles[redirectTarget.slug]}
-                  </Link>
-                  . Only admins can open this page.
                 </Text>
               )}
               {introChapter && (

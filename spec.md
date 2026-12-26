@@ -235,7 +235,7 @@ Read it like other temporal data: the row with the highest chapter index `<= N` 
 - **Chains** (A to B to C) lead to the final page. **Cycles** are rejected at every chapter.
 - A redirect whose target is deleted or not yet introduced is ignored.
 - The home page can neither redirect nor be a target.
-- Serial admins can open a redirected page itself with `?redirect=no`.
+- Serial admins are not redirected. The page opens with a notice at the top, "As of {chapter}, this page redirects to {page}", and a button to the surviving page.
 
 ## When to use one
 

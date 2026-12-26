@@ -193,10 +193,7 @@ export default async function SerialPage(props: SerialPageProps) {
                             className="flex items-center justify-between text-sm"
                           >
                             <a
-                              href={`/${serialSlug}/${p.pageSlug}${
-                                // Suggestions are reviewed on the page itself, so don't follow its redirect.
-                                redirects.has(p.pageId) ? "?redirect=no" : ""
-                              }`}
+                              href={`/${serialSlug}/${p.pageSlug}`}
                               className="hover:underline font-medium"
                             >
                               {p.pageName}
