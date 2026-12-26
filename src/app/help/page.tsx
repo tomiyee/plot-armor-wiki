@@ -142,7 +142,8 @@ export default function HelpPage() {
               An infobox is the structured sidebar (or floater) on a wiki page
               showing key facts at a glance - things like age, occupation, or
               first appearance. Like sections, infobox rows are
-              chapter-versioned.
+              chapter-versioned. Rows left empty or set to &quot;N/A&quot; or
+              &quot;Unknown&quot; are hidden from readers.
             </Text>
           </div>
 

@@ -59,6 +59,8 @@ interface PageEditorProps {
   pageSlug: string;
   /** The DB id of this page, forwarded to the new-page form as the default parent. */
   pageId: number;
+  /** The page's title at the reader's cutoff. */
+  pageTitle: string;
   /**
    * All page_titles rows for this page, ordered by chapter idx ascending.
    * Used to render the Titles panel in edit mode.
@@ -223,6 +225,7 @@ interface PageEditorProps {
  *   serialSlug="one-piece"
  *   pageSlug="luffy"
  *   pageId={42}
+ *   pageTitle="Monkey D. Luffy"
  *   pageTitleEntries={[]}
  *   content="..."
  *   contentLastUpdatedChapterIdx={1}
@@ -244,6 +247,7 @@ export function PageEditor(props: PageEditorProps) {
     serialSlug,
     pageSlug,
     pageId,
+    pageTitle,
     pageTitleEntries,
     pageRedirectEntries = NO_REDIRECTS,
     content,
@@ -745,6 +749,7 @@ export function PageEditor(props: PageEditorProps) {
         )}
         <PageReadView
           serialSlug={serialSlug}
+          pageTitle={pageTitle}
           content={content}
           contentLastUpdatedChapterIdx={contentLastUpdatedChapterIdx}
           infoboxContent={infoboxContent}

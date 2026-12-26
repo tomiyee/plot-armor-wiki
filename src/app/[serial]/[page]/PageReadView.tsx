@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import type { ReactNode } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import {
   FilePenLine,
@@ -19,6 +18,8 @@ import {
   WikiPageRefsProvider,
   useWikiPageRefs,
 } from "@/contexts/WikiPageRefsContext";
+import { hidePlaceholderRows } from "@/lib/infobox-rows";
+import { PageInfobox } from "./PageInfobox";
 import { SuggestionForm } from "./SuggestionForm";
 import type { ChapterData } from "./types";
 import type { SuggestionStatus } from "@/types";
@@ -56,6 +57,8 @@ type SuggestionContext = {
 type PageReadViewProps = {
   /** Slug of the parent serial, used to resolve wiki links. */
   serialSlug: string;
+  /** The page's title at the reader's cutoff, shown at the top of the infobox. */
+  pageTitle: string;
   /** The page's merged body content at the reader's cutoff. */
   content: string;
   /** Chapter idx the body content was last updated at, used to pre-fill the suggestion form. */
@@ -209,8 +212,8 @@ type RefAwareMarkdownProps = {
   sectionKey: string;
   /** Raw markdown to render; scanned for `{{ref|token}}` to register with the refs context. */
   markdown: string;
-  /** Shrink text sizing (for infobox rows). */
-  sm?: boolean;
+  /** Use the compact infobox styling. */
+  infobox?: boolean;
   /** Omit the trailing reference list; the body's list covers page-wide refs. */
   hideRefList?: boolean;
   serialSlug?: string;
@@ -248,6 +251,7 @@ function RefAwareMarkdown(props: RefAwareMarkdownProps) {
  * @example
  * <PageReadView
  *   serialSlug="one-piece"
+ *   pageTitle="Monkey D. Luffy"
  *   content="..."
  *   contentLastUpdatedChapterIdx={1}
  *   infoboxContent="**Age:** 19"
@@ -260,6 +264,7 @@ function RefAwareMarkdown(props: RefAwareMarkdownProps) {
 export function PageReadView(props: PageReadViewProps) {
   const {
     serialSlug,
+    pageTitle,
     content,
     contentLastUpdatedChapterIdx,
     infoboxContent,
@@ -290,14 +295,16 @@ export function PageReadView(props: PageReadViewProps) {
   const [selectedSuggestionIdx, setSelectedSuggestionIdx] = useState(0);
   const [subPageSearch, setSubPageSearch] = useState("");
 
+  const visibleInfoboxContent = hidePlaceholderRows(infoboxContent);
+
   // Build the global ref ordering: infobox first, then body content.
   const refsOrderedSections = [
-    { key: "infobox", markdown: infoboxContent ?? "" },
+    { key: "infobox", markdown: visibleInfoboxContent },
     { key: "content", markdown: content ?? "" },
   ];
   const refsOrderedSectionKeys = refsOrderedSections.map((s) => s.key);
 
-  const hasFloaterContent = !!(floaterImageUrl || infoboxContent);
+  const hasFloaterContent = !!(floaterImageUrl || visibleInfoboxContent);
 
   const showSuggestButton =
     !!suggestionContext && !suggestionContext.isAdmin && !showSuggestionForm;
@@ -468,26 +475,15 @@ export function PageReadView(props: PageReadViewProps) {
     >
       <div className="overflow-hidden">
         {hasFloaterContent && (
-          <aside className="float-none w-full mb-4 sm:float-right sm:w-72 sm:ml-4 sm:mb-4 rounded-lg border border-border bg-muted/40 p-4 flex flex-col gap-3">
-            {floaterImageUrl && (
-              <Image
-                src={floaterImageUrl}
-                alt="Floater image"
-                width={288}
-                height={288}
-                unoptimized
-                className="w-full rounded object-cover"
-              />
-            )}
-
-            {infoboxContent && (
-              // Infobox fields are authored as a bold-only label paragraph
-              // followed by a value paragraph; pair them visually.
+          <PageInfobox title={pageTitle} imageUrl={floaterImageUrl}>
+            {visibleInfoboxContent && (
+              // The paragraph rules pair up the older format, a bold-only label
+              // paragraph followed by a value paragraph. Tables don't use them.
               <div className="[&_p]:mb-1 [&_p:has(>strong:only-child)]:mt-3 [&_p:has(>strong:only-child)]:mb-0.5 [&_p:has(>strong:only-child)]:text-xs [&_p:has(>strong:only-child)]:uppercase [&_p:has(>strong:only-child)]:tracking-wide [&_p:has(>strong:only-child)]:text-muted-foreground [&>div>p:first-child]:mt-0">
                 <RefAwareMarkdown
                   sectionKey="infobox"
-                  markdown={infoboxContent}
-                  sm
+                  markdown={visibleInfoboxContent}
+                  infobox
                   hideRefList
                   serialSlug={serialSlug}
                   pageTitles={pageTitles}
@@ -496,7 +492,7 @@ export function PageReadView(props: PageReadViewProps) {
                 />
               </div>
             )}
-          </aside>
+          </PageInfobox>
         )}
 
         {(bodyNode || showSuggestButton) && (

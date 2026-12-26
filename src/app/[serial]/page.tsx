@@ -216,6 +216,7 @@ export default async function SerialPage(props: SerialPageProps) {
               serialSlug={serialSlug}
               pageSlug={homePage.slug}
               pageId={homePage.id}
+              pageTitle={serial.title}
               pageTitleEntries={homePageTitleEntries}
               content={content}
               contentLastUpdatedChapterIdx={contentLastUpdatedChapterIdx}
