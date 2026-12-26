@@ -36,7 +36,7 @@ let nextRowId = 0;
 
 /**
  * Form-style editor for the infobox: one label/value row per fact, so editors
- * never have to hand-write the `**Label**` + value markdown convention. Values
+ * never have to hand-write the two-column table the infobox is stored as. Values
  * use the inline WYSIWYG editor, so wiki links render as chips and `[[` opens
  * autocomplete, just like the full markdown editor.
  *
@@ -105,7 +105,7 @@ export function InfoboxFieldsEditor(props: InfoboxFieldsEditorProps) {
           <Input
             aria-label={`Field ${index + 1} name`}
             value={field.label}
-            onChange={(e) => update(index, { label: e.target.value.replace(/\*/g, "") })}
+            onChange={(e) => update(index, { label: e.target.value })}
             placeholder="e.g. Species"
             className="w-40 shrink-0 font-semibold sm:w-48"
           />
