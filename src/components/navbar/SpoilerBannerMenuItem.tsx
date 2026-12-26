@@ -11,7 +11,10 @@ import { useLaterContentBanner } from "@/hooks/useLaterContentBanner";
 export function SpoilerBannerMenuItem() {
   const { isHidden, setIsHidden } = useLaterContentBanner();
   return (
-    <MenuItem onClick={() => setIsHidden(!isHidden)}>
+    <MenuItem
+      className="whitespace-nowrap"
+      onClick={() => setIsHidden(!isHidden)}
+    >
       {isHidden ? (
         <EyeIcon className="size-4" />
       ) : (
