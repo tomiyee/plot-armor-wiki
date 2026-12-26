@@ -54,7 +54,17 @@ export function WikiLinkEditPopover(props: WikiLinkEditPopoverProps) {
     onConfirm,
     onClose,
   } = props;
-  const { wikiPages, wikiChapters, chapterType } = useContext(WikiLinkContext);
+  const { wikiPages: allPages, wikiChapters, chapterType } =
+    useContext(WikiLinkContext);
+
+  // Don't offer redirected pages, but keep the one this link already points to.
+  const wikiPages = useMemo(
+    () =>
+      allPages.filter(
+        (p) => !p.isRedirected || `page:${p.slug}` === initialToken,
+      ),
+    [allPages, initialToken],
+  );
 
   const [selectedToken, setSelectedToken] = useState<string | undefined>(initialToken);
   const [alias, setAlias] = useState(initialAlias);

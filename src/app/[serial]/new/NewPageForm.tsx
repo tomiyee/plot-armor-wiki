@@ -121,14 +121,16 @@ export function NewPageForm(props: NewPageFormProps) {
 
   // Pages visible at the selected intro chapter: home page (null introChapterId)
   // is always included; others must have been introduced at or before it.
+  // Redirected pages are left out: a child listed only there would be unreachable.
   const selectedIdx =
     selectedIntroChapterId > 0
       ? (chapterIdxById[selectedIntroChapterId] ?? Infinity)
       : Infinity;
   const visiblePages = existingPages.filter(
     (p) =>
-      p.introChapterId === null ||
-      (chapterIdxById[p.introChapterId] ?? 0) <= selectedIdx,
+      !p.isRedirected &&
+      (p.introChapterId === null ||
+        (chapterIdxById[p.introChapterId] ?? 0) <= selectedIdx),
   );
   const parentPageOptions = visiblePages.map((p) => ({
     label: p.name,

@@ -63,6 +63,8 @@ interface WikiPage {
   slug: string;
   /** Idx of the chapter that introduced the page; null for pages that predate all chapters. */
   introIdx?: number | null;
+  /** True when the page redirects at the cutoff: still used to label existing links, but not offered in pickers. */
+  isRedirected?: boolean;
 }
 
 interface WikiChapter {
@@ -348,7 +350,9 @@ export function WikiLinkMDEditor(props: WikiLinkMDEditorProps) {
 
       const pageSuggestions: Suggestion[] = showPages
         ? wikiPages
-            .filter((p) => p.name.toLowerCase().includes(query))
+            .filter(
+              (p) => !p.isRedirected && p.name.toLowerCase().includes(query),
+            )
             .map((p) => ({
               kind: "page" as SuggestionKind,
               name: p.name,

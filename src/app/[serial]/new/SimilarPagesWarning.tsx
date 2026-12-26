@@ -7,6 +7,8 @@ export interface PageOption {
   name: string;
   slug: string;
   introChapterId: number | null;
+  /** True when the page redirects at the reader's cutoff, so it can't be picked as a parent. */
+  isRedirected?: boolean;
   /**
    * When present, this page is beyond the reader's cutoff.
    * The name is not displayed; the page is shown as "A page introduced in chapter {introChapterLabel}".

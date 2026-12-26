@@ -6,6 +6,8 @@ import { getChapterCutoff, getSerialVolumesAndChapters, fetchChapterById } from 
 import {
   fetchPageAtSlug,
   resolvePageTitlesAtIdx,
+  resolvePageRedirectsAtIdx,
+  fetchPageRedirectEntriesAtIdx,
   fetchActiveParentPagesAtIdx,
   fetchSerialPagesAtIdx,
   fetchPageContentAtIdx,
@@ -30,12 +32,21 @@ import { restorePage } from "./actions";
 interface PageViewProps {
   /** Next.js dynamic route params: `serial` slug and `page` slug. */
   params: Promise<{ serial: string; page: string }>;
+  /**
+   * `from`: slug of the page that redirected here; re-checked before it is shown.
+   * `redirect=no`: opens a redirected page itself. Honored for admins only.
+   */
+  searchParams: Promise<{
+    from?: string | string[];
+    redirect?: string | string[];
+  }>;
 }
 
 /** Server Component that renders a wiki page at the reader's chapter cutoff. */
 export default async function PageView(props: PageViewProps) {
-  const { params } = props;
+  const { params, searchParams } = props;
   const { serial: serialSlug, page: pageParam } = await params;
+  const { from: fromSlug, redirect: redirectParam } = await searchParams;
 
   const decodedPageSlug = decodeURIComponent(pageParam);
 
@@ -70,9 +81,10 @@ export default async function PageView(props: PageViewProps) {
 
   // Wiki pages visible at the reader's cutoff (deleted pages excluded) and the
   // target page are fetched in parallel since both are independent of each other.
-  const [rawWikiPages, page] = await Promise.all([
+  const [rawWikiPages, page, redirects] = await Promise.all([
     fetchSerialPagesAtIdx(serial.id, cutoffIdx),
     fetchPageAtSlug(serial.id, decodedPageSlug),
+    resolvePageRedirectsAtIdx(serial.id, cutoffIdx),
   ]);
 
   if (!page) {
@@ -93,6 +105,7 @@ export default async function PageView(props: PageViewProps) {
     name: wikiTitleByPageId.get(p.id) ?? p.name,
     slug: p.slug,
     introIdx: p.introIdx,
+    isRedirected: redirects.has(p.id),
   }));
 
   // The home page is canonical at /{serial}; visiting /{serial}/home redirects there.
@@ -181,6 +194,22 @@ export default async function PageView(props: PageViewProps) {
     );
   }
 
+  // Temporary redirect (307), because the destination depends on the cutoff.
+  const redirectTarget = rawWikiPages.find(
+    (p) => p.id === redirects.get(page.id),
+  );
+  if (redirectTarget && !(isAdmin && redirectParam === "no")) {
+    redirect(
+      `/${serialSlug}/${encodeURIComponent(redirectTarget.slug)}?from=${encodeURIComponent(page.slug)}`,
+    );
+  }
+
+  // `from` is untrusted: name the page only if it is visible and really does
+  // redirect here at this cutoff, or a crafted URL could reveal a future identity.
+  const redirectedFrom = rawWikiPages.find(
+    (p) => p.slug === fromSlug && redirects.get(p.id) === page.id,
+  );
+
   // ── All page data in one parallel batch ───────────────────────────────────
   const [
     pageContent,
@@ -191,6 +220,7 @@ export default async function PageView(props: PageViewProps) {
     pendingSuggestionCount,
     pendingSuggestions,
     myPageSuggestions,
+    rawRedirectEntries,
   ] = await Promise.all([
     fetchPageContentAtIdx(page.id, cutoffIdx),
     fetchPageInfoboxAtIdx(page.id, cutoffIdx),
@@ -201,6 +231,9 @@ export default async function PageView(props: PageViewProps) {
     isAdmin ? getPendingSuggestions(page.id) : Promise.resolve([]),
     !isAdmin && isUserAuthenticated
       ? getMyPageSuggestions(page.id)
+      : Promise.resolve([]),
+    isAdmin
+      ? fetchPageRedirectEntriesAtIdx(page.id, cutoffIdx)
       : Promise.resolve([]),
   ]);
 
@@ -221,11 +254,32 @@ export default async function PageView(props: PageViewProps) {
     (p) => !activeParentPagesRaw.find((r) => r.id === p.id)?.isHomePage,
   );
 
-  // All pages in the serial with chapter-versioned titles for the "Add parent" dropdown.
-  const allSerialPages = rawWikiPages.map((r) => ({
-    id: r.id,
-    title: wikiTitleByPageId.get(r.id) ?? r.name,
-  }));
+  // All pages in the serial with chapter-versioned titles for the "Add parent" and
+  // "Same as…" dropdowns. Redirected pages are not offered.
+  const allSerialPages = rawWikiPages
+    .filter((r) => !redirects.has(r.id))
+    .map((r) => ({
+      id: r.id,
+      slug: r.slug,
+      title: wikiTitleByPageId.get(r.id) ?? r.name,
+      isHomePage: r.isHomePage,
+    }));
+
+  // A target can be missing from the visible pages if it was deleted or its intro
+  // chapter moved later; don't name it then, since the redirect is inactive.
+  const visiblePageById = new Map(rawWikiPages.map((p) => [p.id, p]));
+  const pageRedirectEntries = rawRedirectEntries.map((e) => {
+    const target =
+      e.targetPageId !== null ? visiblePageById.get(e.targetPageId) : null;
+    return {
+      ...e,
+      targetTitle: target
+        ? (wikiTitleByPageId.get(target.id) ?? target.name)
+        : e.targetPageId !== null
+          ? "Unavailable page"
+          : null,
+    };
+  });
 
   return (
     <main>
@@ -256,6 +310,34 @@ export default async function PageView(props: PageViewProps) {
 
             <Box col className="gap-2">
               <Text variant="h1">{displayTitle}</Text>
+              {redirectedFrom && (
+                <Text muted className="text-sm">
+                  Redirected from{" "}
+                  {isAdmin ? (
+                    <Link
+                      href={`/${serialSlug}/${encodeURIComponent(redirectedFrom.slug)}?redirect=no`}
+                      className="underline hover:text-foreground"
+                    >
+                      {wikiPageTitles[redirectedFrom.slug]}
+                    </Link>
+                  ) : (
+                    wikiPageTitles[redirectedFrom.slug]
+                  )}
+                </Text>
+              )}
+              {redirectTarget && (
+                <Text muted className="text-sm">
+                  Readers at this {serial.chapterType.toLowerCase()} are
+                  redirected to{" "}
+                  <Link
+                    href={`/${serialSlug}/${encodeURIComponent(redirectTarget.slug)}`}
+                    className="underline hover:text-foreground"
+                  >
+                    {wikiPageTitles[redirectTarget.slug]}
+                  </Link>
+                  . Only admins can open this page.
+                </Text>
+              )}
               {introChapter && (
                 <Text muted className="text-sm">
                   Introduced in {serial.chapterType} {introChapter.displayName}
@@ -268,6 +350,7 @@ export default async function PageView(props: PageViewProps) {
               pageSlug={decodedPageSlug}
               pageId={page.id}
               pageTitleEntries={pageTitleEntries}
+              pageRedirectEntries={pageRedirectEntries}
               content={pageContent.content}
               contentLastUpdatedChapterIdx={pageContent.lastUpdatedChapterIdx}
               infoboxContent={infobox.content}

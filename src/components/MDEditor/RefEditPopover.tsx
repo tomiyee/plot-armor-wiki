@@ -53,12 +53,17 @@ export function RefEditPopover(props: RefEditPopoverProps) {
   const { maxChapterIdx } = useContext(RefContext);
 
   // Spoiler cap: only offer targets that exist as of the chapter being written.
+  // Redirected pages are dropped too, except the one this ref already cites.
   const wikiPages = useMemo(
     () =>
-      maxChapterIdx === null
-        ? allPages
-        : allPages.filter((p) => p.introIdx == null || p.introIdx <= maxChapterIdx),
-    [allPages, maxChapterIdx],
+      allPages.filter(
+        (p) =>
+          (maxChapterIdx === null ||
+            p.introIdx == null ||
+            p.introIdx <= maxChapterIdx) &&
+          (!p.isRedirected || `page:${p.slug}` === initialToken),
+      ),
+    [allPages, maxChapterIdx, initialToken],
   );
   const wikiChapters = useMemo(
     () =>

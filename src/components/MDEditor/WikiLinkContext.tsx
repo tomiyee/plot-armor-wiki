@@ -12,7 +12,13 @@ import { createContext } from "react";
  * always see fresh data regardless of the plugins useMemo deps.
  */
 export const WikiLinkContext = createContext<{
-  wikiPages: { name: string; slug: string; introIdx?: number | null }[];
+  /** `isRedirected` pages label existing links but must be left out of pickers. */
+  wikiPages: {
+    name: string;
+    slug: string;
+    introIdx?: number | null;
+    isRedirected?: boolean;
+  }[];
   wikiChapters: { name: string; idx: number }[];
   chapterType?: string;
   /** Inserts a WikiLinkNode at the current Lexical cursor position, with an optional alias. */
