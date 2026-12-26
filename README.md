@@ -8,7 +8,7 @@ Standard wikis always show the latest state of any character, location, or other
 
 Users set a **progress cutoff** - the chapter they are currently on. All wiki content, search results, and links are then filtered to that point:
 
-- Pages whose subject hasn't been introduced yet are hidden entirely (title included).
+- Pages whose subject hasn't been introduced yet are left out of lists and links. Opening one directly shows a spoiler gate instead of its content.
 - Search results exclude pages beyond the user's current chapter.
 - Every attribute on a page reflects only the state as of the user's cutoff.
 

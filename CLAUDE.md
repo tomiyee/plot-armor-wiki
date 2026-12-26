@@ -101,7 +101,8 @@ First-time visitors default to chapter 1 with a callout to update.
 
 ### Spoiler filtering
 
-- Pages with `intro_chapter_id` > cutoff: fully hidden, title withheld.
+- Pages with `intro_chapter_id` > cutoff: left out of lists and links. The page's own URL renders the latest content inside `<SpoilerGate>`; pages with later revisions append a gated latest version. Gated content is in the HTML on purpose so crawlers can index it. Never vary it by user agent.
+- `<title>`, Open Graph text and snippets are public: `generateMetadata` in `[page]/page.tsx` must stay spoiler-safe.
 - Search: excludes those pages server-side (same SQL filter).
 
 ### Page redirects (identity reveals)
