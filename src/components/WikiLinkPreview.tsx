@@ -9,6 +9,7 @@ import type { WikiLinkPreviewData } from "@/lib/wiki-link-preview-action";
 import {
   WIKI_LINK_CHIP_BASE,
   WIKI_LINK_CHIP_LINK,
+  WIKI_LINK_CHIP_LIVE,
 } from "@/components/MDEditor/wikiLinkChipClasses";
 
 interface WikiLinkPreviewProps {
@@ -27,8 +28,8 @@ const PREVIEW_CHARS = 200;
 
 /**
  * Wraps a wiki link anchor with a hover card that lazily fetches and displays
- * a compact page preview. The fetch fires once on first hover and the result
- * is cached in component state for subsequent hovers.
+ * a compact page preview. The fetch fires on first hover or keyboard focus and
+ * the result is cached in component state for later opens.
  *
  * Respects the user's chapter cutoff - hidden pages show a spoiler-safe
  * placeholder rather than content. Non-existent pages show a "not yet created"
@@ -49,7 +50,7 @@ export function WikiLinkPreview(props: WikiLinkPreviewProps) {
     WikiLinkPreviewData | "loading" | "missing"
   >("loading");
 
-  async function handleMouseEnter() {
+  async function loadPreview() {
     // Only fetch once
     if (preview !== "loading") return;
     const data = await getWikiLinkPreview(serialSlug, pageName);
@@ -59,8 +60,9 @@ export function WikiLinkPreview(props: WikiLinkPreviewProps) {
   const anchor = (
     <a
       href={href}
-      className={`${WIKI_LINK_CHIP_BASE} ${WIKI_LINK_CHIP_LINK}`}
-      onMouseEnter={handleMouseEnter}
+      className={`${WIKI_LINK_CHIP_BASE} ${WIKI_LINK_CHIP_LIVE} ${WIKI_LINK_CHIP_LINK}`}
+      onMouseEnter={loadPreview}
+      onFocus={loadPreview}
     >
       {children}
     </a>

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
@@ -9,6 +10,7 @@ import { ToastProvider } from "@/components/ui/Toast";
 import { AuthControls } from "@/components/navbar/AuthControls";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { PreviewAuthBanner } from "@/components/PreviewAuthBanner";
+import { getSiteOrigin } from "@/lib/site-url";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -19,6 +21,11 @@ const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
 });
+
+export const metadata: Metadata = {
+  metadataBase: new URL(getSiteOrigin()),
+  title: { default: "PlotArmor", template: "%s | PlotArmor" },
+};
 
 type RootLayoutProps = Readonly<{
   children: React.ReactNode;

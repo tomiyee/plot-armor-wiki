@@ -8,6 +8,7 @@ import {
   pageRedirects,
   pageContentRevisions,
   pageInfoboxContentRevisions,
+  serials,
   volumes,
 } from "@/db/schema";
 import {
@@ -41,6 +42,8 @@ import type {
   PageTitleEntry,
   PageRedirectEntry,
   PageTitlesAtIdx,
+  ChapterDisplayInfo,
+  SitemapPageStub,
 } from "@/types";
 
 /** PostgreSQL INT4 max — use as cutoffIdx to mean "no chapter cutoff". */
@@ -424,8 +427,10 @@ export async function fetchActiveParentPagesAtIdx(
 /**
  * Fetches a wiki page by serial id + slug. Returns `undefined` when no page
  * matches, so callers can call `notFound()` immediately.
+ *
+ * Wrapped in `React.cache()` so `generateMetadata` and the page share one query.
  */
-export async function fetchPageAtSlug(
+export const fetchPageAtSlug = cache(async function fetchPageAtSlug(
   serialId: number,
   slug: string,
 ): Promise<WikiPageRow | undefined> {
@@ -435,7 +440,7 @@ export async function fetchPageAtSlug(
     .where(and(eq(pages.serialId, serialId), eq(pages.slug, slug)))
     .limit(1);
   return row;
-}
+});
 
 /** Fetches a wiki page by primary key. Applies no spoiler or deletion filter. */
 export async function fetchPageById(
@@ -904,4 +909,56 @@ export async function fetchSearchablePagesAtIdx(
       ),
     )
     .orderBy(asc(pages.name));
+}
+
+/**
+ * Returns the latest chapter with a body, infobox or title revision for a page,
+ * or `null` when it has none. Ignores the reader's cutoff: use it to decide
+ * whether spoilers exist, not to pick what to show.
+ *
+ * Wrapped in `React.cache()` so `generateMetadata` and the page share one query.
+ */
+export const fetchPageLatestRevisionChapter = cache(
+  async function fetchPageLatestRevisionChapter(
+    pageId: number,
+  ): Promise<ChapterDisplayInfo | null> {
+    const revisionChapterIds = [
+      pageContentRevisions,
+      pageInfoboxContentRevisions,
+      pageTitles,
+    ].map((table) =>
+      inArray(
+        chapters.id,
+        db
+          .select({ chapterId: table.chapterId })
+          .from(table)
+          .where(eq(table.pageId, pageId)),
+      ),
+    );
+    const [row] = await db
+      .select({ displayName: chapters.displayName, idx: chapters.idx })
+      .from(chapters)
+      .where(or(...revisionChapterIds))
+      .orderBy(desc(chapters.idx))
+      .limit(1);
+    return row ?? null;
+  },
+);
+
+/**
+ * Returns every live page across all serials for the sitemap. Deliberately
+ * applies no spoiler filter, so crawlers can find later-chapter pages; it
+ * returns slugs only, never titles.
+ */
+export async function fetchSitemapPages(): Promise<SitemapPageStub[]> {
+  return db
+    .select({
+      serialSlug: serials.slug,
+      slug: pages.slug,
+      isHomePage: pages.isHomePage,
+    })
+    .from(pages)
+    .innerJoin(serials, eq(pages.serialId, serials.id))
+    .where(isNull(pages.deletedAt))
+    .orderBy(asc(serials.slug), asc(pages.slug));
 }

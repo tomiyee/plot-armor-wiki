@@ -120,8 +120,16 @@ export default async function SerialLayout(props: SerialLayoutProps) {
       />
       {/* The scroll container is itself the flex row so the sidebar's `h-full`
           resolves to the visible height, whatever sits above it (navbar, preview
-          banner). A viewport calc would overshoot and make short pages scroll. */}
-      <MainScrollArea as="div" className="flex items-start justify-center">
+          banner). A viewport calc would overshoot and make short pages scroll.
+
+          Below `xl` the sidebar shares `--content-width` with the page. From `xl`
+          it sits outside, so the page gets the full width. The `after` spacer
+          mirrors the sidebar to center the page under the navbar, and gives way
+          first when there isn't room for both. */}
+      <MainScrollArea
+        as="div"
+        className="flex items-start justify-center xl:after:max-w-(--toc-sidebar-width) xl:after:flex-1"
+      >
         <aside className="sticky top-0 hidden h-full w-(--toc-sidebar-width) shrink-0 py-6 pl-4 md:block">
           <SerialTOCSidebar
             serialId={serial.id}
@@ -134,7 +142,7 @@ export default async function SerialLayout(props: SerialLayoutProps) {
             isAdmin={adminStatus}
           />
         </aside>
-        <div className="min-h-full min-w-0 flex-1 md:max-w-[calc(var(--content-width)-var(--toc-sidebar-width))]">
+        <div className="min-h-full min-w-0 flex-1 md:max-w-[calc(var(--content-width)-var(--toc-sidebar-width))] xl:max-w-(--content-width) xl:flex-initial xl:basis-(--content-width)">
           {children}
         </div>
       </MainScrollArea>

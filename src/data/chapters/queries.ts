@@ -230,8 +230,10 @@ export async function getFirstChapter(
  * `{ cutoffIdx: 0, readingChapterId: null }`.
  *
  * This is the single source of truth for cookie-based cutoff resolution.
+ *
+ * Wrapped in `React.cache()` because the layout, page and metadata all need it.
  */
-export async function getChapterCutoff(
+export const getChapterCutoff = cache(async function getChapterCutoff(
   serialId: number,
 ): Promise<ChapterCutoff> {
   const raw = (await cookies()).get(`plotarmor_chapter_${serialId}`)?.value;
@@ -245,4 +247,4 @@ export async function getChapterCutoff(
   return first
     ? { cutoffIdx: first.idx, readingChapterId: first.id }
     : { cutoffIdx: 0, readingChapterId: null };
-}
+});

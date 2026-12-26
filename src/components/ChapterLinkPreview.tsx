@@ -9,6 +9,7 @@ import type { ChapterLinkPreviewData } from "@/lib/wiki-link-preview-action";
 import {
   WIKI_LINK_CHIP_BASE,
   WIKI_LINK_CHIP_LINK,
+  WIKI_LINK_CHIP_LIVE,
 } from "@/components/MDEditor/wikiLinkChipClasses";
 
 type ChapterLinkPreviewProps = {
@@ -45,7 +46,7 @@ export function ChapterLinkPreview(props: ChapterLinkPreviewProps) {
     ChapterLinkPreviewData | "loading" | "missing"
   >("loading");
 
-  async function handleMouseEnter() {
+  async function loadPreview() {
     if (preview !== "loading") return;
     const data = await getChapterLinkPreview(serialSlug, chapterIdx);
     setPreview(data ?? "missing");
@@ -54,8 +55,9 @@ export function ChapterLinkPreview(props: ChapterLinkPreviewProps) {
   const anchor = (
     <a
       href={href}
-      className={`${WIKI_LINK_CHIP_BASE} ${WIKI_LINK_CHIP_LINK}`}
-      onMouseEnter={handleMouseEnter}
+      className={`${WIKI_LINK_CHIP_BASE} ${WIKI_LINK_CHIP_LIVE} ${WIKI_LINK_CHIP_LINK}`}
+      onMouseEnter={loadPreview}
+      onFocus={loadPreview}
     >
       {children}
     </a>

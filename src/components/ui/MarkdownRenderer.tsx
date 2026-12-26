@@ -63,6 +63,11 @@ type MarkdownRendererProps = {
    * When omitted, both maps are computed from this markdown alone.
    */
   refQuotesMap?: Map<string, string[]>;
+  /**
+   * Prefix for reference anchor ids. Set it when two versions of a page share a
+   * document, or back-links in the second would jump to the first.
+   */
+  refIdPrefix?: string;
 };
 
 const COMPONENTS: Components = {
@@ -325,6 +330,7 @@ function makeSupComponent(
   pageTitles?: Record<string, string>,
   chapterType?: string,
   wikiChapters?: Record<string, number>,
+  refIdPrefix = "",
 ): Components["sup"] {
   return function RefSup(props) {
     const { id, children } = props;
@@ -345,7 +351,7 @@ function makeSupComponent(
     return (
       <RefCitationSup
         n={parseInt(match[1], 10)}
-        id={id}
+        id={`${refIdPrefix}${id}`}
         token={token}
         quotes={quotes}
         serialSlug={serialSlug}
@@ -389,6 +395,7 @@ export function MarkdownRenderer(props: MarkdownRendererProps) {
     wikiChapters,
     refOrdinalMap,
     refQuotesMap,
+    refIdPrefix,
   } = props;
 
   // Without page-level maps, number refs from this markdown alone.
@@ -425,6 +432,7 @@ export function MarkdownRenderer(props: MarkdownRendererProps) {
           pageTitles,
           chapterType,
           wikiChapters,
+          refIdPrefix,
         ),
       }
     : baseComponents;
@@ -446,6 +454,7 @@ export function MarkdownRenderer(props: MarkdownRendererProps) {
           pageTitles={pageTitles}
           chapterType={chapterType}
           wikiChapters={wikiChapters}
+          refIdPrefix={refIdPrefix}
         />
       )}
     </div>
