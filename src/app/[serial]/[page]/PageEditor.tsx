@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useTransition,
   type ReactNode,
@@ -427,7 +428,11 @@ export function PageEditor(props: PageEditorProps) {
     }
   }, [readingChapterId, headChapterId, isEditing]);
 
+  // Set when a save fails, so the refresh that follows keeps the drafts for a retry.
+  const keepDraftsRef = useRef(false);
+
   const handleDiscard = useCallback(() => {
+    keepDraftsRef.current = false;
     setDraftContent(content);
     setCurrentContentLastUpdatedIdx(contentLastUpdatedChapterIdx);
     setDraftInfoboxContent(infoboxContent);
@@ -455,7 +460,18 @@ export function PageEditor(props: PageEditorProps) {
     introChapterId,
   ]);
 
+  // Re-sync the drafts when fresh server data arrives outside an edit session,
+  // e.g. after saving at an earlier chapter or moving the reader's cutoff. The
+  // selector returns to the reading chapter then, and a stale draft would be
+  // saved over that chapter's version. Not keyed on isEditing: Save leaves edit
+  // mode before it knows whether it succeeded.
+  useEffect(() => {
+    if (!isEditing && !keepDraftsRef.current) handleDiscard();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handleDiscard]);
+
   const handleSave = useCallback(() => {
+    keepDraftsRef.current = false;
     startTransition(async () => {
       // Page settings are applied first so a failure (e.g. a parent cycle)
       // aborts before content is written and leaves every draft intact.
@@ -502,6 +518,7 @@ export function PageEditor(props: PageEditorProps) {
           setCurrentParentPages(draftParentPages);
         }
       } catch (err) {
+        keepDraftsRef.current = true;
         alert(err instanceof Error ? err.message : String(err));
         router.refresh();
         return;
