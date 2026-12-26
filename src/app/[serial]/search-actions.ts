@@ -14,8 +14,9 @@ export interface PageSearchResult {
 }
 
 /**
- * Returns up to 20 wiki pages in the given serial whose canonical name matches
- * `query` (case-insensitive substring) at the user's current chapter cutoff.
+ * Returns up to 20 wiki pages in the given serial whose canonical name, or
+ * any title revealed by the user's chapter cutoff, matches `query`
+ * (case-insensitive substring). Pages that redirect resolve to the surviving page.
  *
  * Returns an empty array when `query` is blank so the caller can skip the
  * round-trip entirely on an empty search box.
