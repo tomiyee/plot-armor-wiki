@@ -1,5 +1,9 @@
 import { auth, PREVIEW_USER } from "@/auth";
 import { getSerialBySlug, checkSerialAdminMembership } from "@/data/serials/queries";
+import {
+  fetchChapterIdsInSerial,
+  fetchVolumeIdsInSerial,
+} from "@/data/chapters/queries";
 import { fetchPageSerialId } from "@/data/pages/queries";
 
 /**
@@ -48,6 +52,44 @@ export async function requireSerialAdmin(serialId: number): Promise<string> {
     throw new Error("Unauthorized: you are not an admin of this serial.");
 
   return userId;
+}
+
+/**
+ * Asserts that every volume ID belongs to the serial, throwing one generic
+ * error otherwise. `requireSerialAdmin` authorizes only the serial, so any
+ * Server Action that takes volume IDs from the client must also call this
+ * before writing. An empty list passes.
+ *
+ * @example
+ * await requireSerialAdmin(serialId);
+ * await requireVolumesInSerial(serialId, [volumeId]);
+ */
+export async function requireVolumesInSerial(
+  serialId: number,
+  volumeIds: number[],
+): Promise<void> {
+  if (volumeIds.length === 0) return;
+  const found = new Set(await fetchVolumeIdsInSerial(serialId, volumeIds));
+  if (!volumeIds.every((id) => found.has(id)))
+    throw new Error("Volume not found.");
+}
+
+/**
+ * Chapter counterpart of `requireVolumesInSerial`: call it before writing in
+ * any Server Action that takes chapter IDs from the client.
+ *
+ * @example
+ * await requireSerialAdmin(serialId);
+ * await requireChaptersInSerial(serialId, orderedChapterIds);
+ */
+export async function requireChaptersInSerial(
+  serialId: number,
+  chapterIds: number[],
+): Promise<void> {
+  if (chapterIds.length === 0) return;
+  const found = new Set(await fetchChapterIdsInSerial(serialId, chapterIds));
+  if (!chapterIds.every((id) => found.has(id)))
+    throw new Error("Chapter not found.");
 }
 
 /**

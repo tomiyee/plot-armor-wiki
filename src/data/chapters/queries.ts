@@ -2,7 +2,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { db } from "@/db/index";
 import { chapters, volumes, chapterSynopses, userProgress } from "@/db/schema";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type {
   ChapterRow,
   ChapterDisplayInfo,
@@ -99,6 +99,46 @@ export async function fetchVolumeById(
     .where(eq(volumes.id, volumeId))
     .limit(1);
   return row ?? null;
+}
+
+/**
+ * Returns the subset of `volumeIds` that belong to the serial. IDs that don't
+ * exist and IDs from another serial are both left out, so callers can't tell
+ * them apart. To enforce membership, use `requireVolumesInSerial` instead.
+ *
+ * @example
+ * await fetchVolumeIdsInSerial(serialId, [1, 999]); // [1]
+ */
+export async function fetchVolumeIdsInSerial(
+  serialId: number,
+  volumeIds: number[],
+): Promise<number[]> {
+  const rows = await db
+    .select({ id: volumes.id })
+    .from(volumes)
+    .where(and(eq(volumes.serialId, serialId), inArray(volumes.id, volumeIds)));
+  return rows.map((row) => row.id);
+}
+
+/**
+ * Chapter counterpart of `fetchVolumeIdsInSerial`. Joins through `volumes`
+ * because chapters have no `serial_id` of their own.
+ *
+ * @example
+ * await fetchChapterIdsInSerial(serialId, [10, 999]); // [10]
+ */
+export async function fetchChapterIdsInSerial(
+  serialId: number,
+  chapterIds: number[],
+): Promise<number[]> {
+  const rows = await db
+    .select({ id: chapters.id })
+    .from(chapters)
+    .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
+    .where(
+      and(eq(volumes.serialId, serialId), inArray(chapters.id, chapterIds)),
+    );
+  return rows.map((row) => row.id);
 }
 
 /**

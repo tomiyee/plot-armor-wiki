@@ -30,7 +30,11 @@ import {
 } from "drizzle-orm";
 import { parseChapterType, parseVolumeType } from "@/lib/serial-types";
 import { titleToSlug } from "@/lib/slug";
-import { requireSerialAdmin } from "@/lib/auth-guard";
+import {
+  requireChaptersInSerial,
+  requireSerialAdmin,
+  requireVolumesInSerial,
+} from "@/lib/auth-guard";
 import { auth } from "@/auth";
 
 export async function deleteChapter(serialId: number, formData: FormData) {
@@ -41,31 +45,34 @@ export async function deleteChapter(serialId: number, formData: FormData) {
 
   const chapterId = parseInt(chapterIdRaw, 10);
   if (isNaN(chapterId)) throw new Error("Invalid chapter ID");
+  await requireChaptersInSerial(serialId, [chapterId]);
 
-  const [target] = await db
-    .select({ idx: chapters.idx })
-    .from(chapters)
-    .where(eq(chapters.id, chapterId));
+  await db.transaction(async (tx) => {
+    const [target] = await tx
+      .select({ idx: chapters.idx })
+      .from(chapters)
+      .where(eq(chapters.id, chapterId));
 
-  await db.delete(chapters).where(eq(chapters.id, chapterId));
+    await tx.delete(chapters).where(eq(chapters.id, chapterId));
 
-  const toShift = await db
-    .select({ id: chapters.id })
-    .from(chapters)
-    .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
-    .where(and(eq(volumes.serialId, serialId), gt(chapters.idx, target.idx)));
+    const toShift = await tx
+      .select({ id: chapters.id })
+      .from(chapters)
+      .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
+      .where(and(eq(volumes.serialId, serialId), gt(chapters.idx, target.idx)));
 
-  if (toShift.length > 0) {
-    await db
-      .update(chapters)
-      .set({ idx: sql`${chapters.idx} - 1` })
-      .where(
-        inArray(
-          chapters.id,
-          toShift.map((c) => c.id),
-        ),
-      );
-  }
+    if (toShift.length > 0) {
+      await tx
+        .update(chapters)
+        .set({ idx: sql`${chapters.idx} - 1` })
+        .where(
+          inArray(
+            chapters.id,
+            toShift.map((c) => c.id),
+          ),
+        );
+    }
+  });
 }
 
 export async function deleteVolume(serialId: number, formData: FormData) {
@@ -76,38 +83,41 @@ export async function deleteVolume(serialId: number, formData: FormData) {
 
   const volumeId = parseInt(volumeIdRaw, 10);
   if (isNaN(volumeId)) throw new Error("Invalid volume ID");
+  await requireVolumesInSerial(serialId, [volumeId]);
 
-  const volumeChapters = await db
-    .select({ id: chapters.id, idx: chapters.idx })
-    .from(chapters)
-    .where(eq(chapters.volumeId, volumeId));
-
-  const count = volumeChapters.length;
-  const minIdx =
-    count > 0 ? Math.min(...volumeChapters.map((c) => c.idx)) : null;
-
-  await db.delete(chapters).where(eq(chapters.volumeId, volumeId));
-  await db.delete(volumes).where(eq(volumes.id, volumeId));
-
-  if (count > 0 && minIdx !== null) {
-    const toShift = await db
-      .select({ id: chapters.id })
+  await db.transaction(async (tx) => {
+    const volumeChapters = await tx
+      .select({ id: chapters.id, idx: chapters.idx })
       .from(chapters)
-      .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
-      .where(and(eq(volumes.serialId, serialId), gte(chapters.idx, minIdx)));
+      .where(eq(chapters.volumeId, volumeId));
 
-    if (toShift.length > 0) {
-      await db
-        .update(chapters)
-        .set({ idx: sql`${chapters.idx} - ${count}` })
-        .where(
-          inArray(
-            chapters.id,
-            toShift.map((c) => c.id),
-          ),
-        );
+    const count = volumeChapters.length;
+    const minIdx =
+      count > 0 ? Math.min(...volumeChapters.map((c) => c.idx)) : null;
+
+    await tx.delete(chapters).where(eq(chapters.volumeId, volumeId));
+    await tx.delete(volumes).where(eq(volumes.id, volumeId));
+
+    if (count > 0 && minIdx !== null) {
+      const toShift = await tx
+        .select({ id: chapters.id })
+        .from(chapters)
+        .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
+        .where(and(eq(volumes.serialId, serialId), gte(chapters.idx, minIdx)));
+
+      if (toShift.length > 0) {
+        await tx
+          .update(chapters)
+          .set({ idx: sql`${chapters.idx} - ${count}` })
+          .where(
+            inArray(
+              chapters.id,
+              toShift.map((c) => c.id),
+            ),
+          );
+      }
     }
-  }
+  });
 }
 
 export async function addVolume(serialId: number, formData: FormData) {
@@ -149,6 +159,7 @@ export async function renameVolume(serialId: number, formData: FormData) {
 
   const volumeId = parseInt(volumeIdRaw, 10);
   if (isNaN(volumeId)) throw new Error("Invalid volume ID");
+  await requireVolumesInSerial(serialId, [volumeId]);
 
   await db
     .update(volumes)
@@ -172,6 +183,7 @@ export async function renameChapter(serialId: number, formData: FormData) {
 
   const chapterId = parseInt(chapterIdRaw, 10);
   if (isNaN(chapterId)) throw new Error("Invalid chapter ID");
+  await requireChaptersInSerial(serialId, [chapterId]);
 
   await db
     .update(chapters)
@@ -202,6 +214,7 @@ export async function reorderVolumes(
 ) {
   await requireSerialAdmin(serialId);
   if (orderedVolumeIds.length === 0) return;
+  await requireVolumesInSerial(serialId, orderedVolumeIds);
 
   await db.transaction(async (tx) => {
     for (let i = 0; i < orderedVolumeIds.length; i++) {
@@ -253,6 +266,8 @@ export async function reorderChapters(
 ) {
   await requireSerialAdmin(serialId);
   if (orderedChapterIds.length === 0) return;
+  // The volume itself is checked by the serial-scoped select below.
+  await requireChaptersInSerial(serialId, orderedChapterIds);
 
   await db.transaction(async (tx) => {
     const [targetVolume] = await tx
@@ -260,7 +275,7 @@ export async function reorderChapters(
       .from(volumes)
       .where(and(eq(volumes.id, volumeId), eq(volumes.serialId, serialId)));
 
-    if (!targetVolume) throw new Error("Volume not found");
+    if (!targetVolume) throw new Error("Volume not found.");
 
     // baseIdx is the highest global idx among all chapters that precede this volume,
     // so we can start numbering this volume's chapters immediately after.
@@ -325,16 +340,17 @@ export async function reorderAllChapters(
   await requireSerialAdmin(serialId);
   if (volumeOrder.length === 0) return;
 
-  const serialVolumes = await db
-    .select({ id: volumes.id })
-    .from(volumes)
-    .where(eq(volumes.serialId, serialId));
-  const validVolumeIds = new Set(serialVolumes.map((v) => v.id));
+  await Promise.all([
+    requireVolumesInSerial(serialId, volumeOrder),
+    requireChaptersInSerial(
+      serialId,
+      volumeOrder.flatMap((volumeId) => chaptersByVolumeId[volumeId] ?? []),
+    ),
+  ]);
 
   await db.transaction(async (tx) => {
     let idx = 0;
     for (const volumeId of volumeOrder) {
-      if (!validVolumeIds.has(volumeId)) continue;
       for (const chapterId of chaptersByVolumeId[volumeId] ?? []) {
         idx++;
         await tx
@@ -409,77 +425,80 @@ export async function addChapter(serialId: number, formData: FormData) {
 
   const volumeId = parseInt(volumeIdRaw, 10);
   if (isNaN(volumeId)) throw new Error("Invalid volume");
+  await requireVolumesInSerial(serialId, [volumeId]);
 
-  const [targetVolume] = await db
-    .select({ idx: volumes.idx })
-    .from(volumes)
-    .where(eq(volumes.id, volumeId));
+  await db.transaction(async (tx) => {
+    const [targetVolume] = await tx
+      .select({ idx: volumes.idx })
+      .from(volumes)
+      .where(eq(volumes.id, volumeId));
 
-  const [{ insertAfterIdx }] = await db
-    .select({ insertAfterIdx: max(chapters.idx) })
-    .from(chapters)
-    .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
-    .where(
-      and(eq(volumes.serialId, serialId), lte(volumes.idx, targetVolume.idx)),
-    );
-
-  const newIdx = (insertAfterIdx ?? 0) + 1;
-
-  const toShift = await db
-    .select({ id: chapters.id })
-    .from(chapters)
-    .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
-    .where(and(eq(volumes.serialId, serialId), gte(chapters.idx, newIdx)));
-
-  if (toShift.length > 0) {
-    await db
-      .update(chapters)
-      .set({ idx: sql`${chapters.idx} + 1` })
+    const [{ insertAfterIdx }] = await tx
+      .select({ insertAfterIdx: max(chapters.idx) })
+      .from(chapters)
+      .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
       .where(
-        inArray(
-          chapters.id,
-          toShift.map((c) => c.id),
-        ),
+        and(eq(volumes.serialId, serialId), lte(volumes.idx, targetVolume.idx)),
       );
-  }
 
-  // Check whether this is the first chapter for the serial before inserting.
-  const [{ existingCount }] = await db
-    .select({ existingCount: count(chapters.id) })
-    .from(chapters)
-    .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
-    .where(eq(volumes.serialId, serialId));
+    const newIdx = (insertAfterIdx ?? 0) + 1;
 
-  const isFirstChapter = existingCount === 0;
+    const toShift = await tx
+      .select({ id: chapters.id })
+      .from(chapters)
+      .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
+      .where(and(eq(volumes.serialId, serialId), gte(chapters.idx, newIdx)));
 
-  const [newChapter] = await db
-    .insert(chapters)
-    .values({
-      volumeId,
-      displayName: displayName.trim(),
-      idx: newIdx,
-    })
-    .returning({ id: chapters.id });
-
-  // When the first chapter is added, create a pageTitles entry for the home
-  // page so it participates in temporal name tracking from this chapter onward.
-  if (isFirstChapter) {
-    const [homePage] = await db
-      .select({ id: pages.id })
-      .from(pages)
-      .where(and(eq(pages.serialId, serialId), eq(pages.isHomePage, true)));
-
-    if (homePage) {
-      await db
-        .insert(pageTitles)
-        .values({
-          pageId: homePage.id,
-          chapterId: newChapter.id,
-          title: "Home",
-        })
-        .onConflictDoNothing();
+    if (toShift.length > 0) {
+      await tx
+        .update(chapters)
+        .set({ idx: sql`${chapters.idx} + 1` })
+        .where(
+          inArray(
+            chapters.id,
+            toShift.map((c) => c.id),
+          ),
+        );
     }
-  }
+
+    // Check whether this is the first chapter for the serial before inserting.
+    const [{ existingCount }] = await tx
+      .select({ existingCount: count(chapters.id) })
+      .from(chapters)
+      .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
+      .where(eq(volumes.serialId, serialId));
+
+    const isFirstChapter = existingCount === 0;
+
+    const [newChapter] = await tx
+      .insert(chapters)
+      .values({
+        volumeId,
+        displayName: displayName.trim(),
+        idx: newIdx,
+      })
+      .returning({ id: chapters.id });
+
+    // When the first chapter is added, create a pageTitles entry for the home
+    // page so it participates in temporal name tracking from this chapter onward.
+    if (isFirstChapter) {
+      const [homePage] = await tx
+        .select({ id: pages.id })
+        .from(pages)
+        .where(and(eq(pages.serialId, serialId), eq(pages.isHomePage, true)));
+
+      if (homePage) {
+        await tx
+          .insert(pageTitles)
+          .values({
+            pageId: homePage.id,
+            chapterId: newChapter.id,
+            title: "Home",
+          })
+          .onConflictDoNothing();
+      }
+    }
+  });
 }
 
 // ── Bulk TOC apply ────────────────────────────────────────────────────────────
@@ -555,6 +574,13 @@ export async function bulkApplyToc(
       if (ch.id !== null) payloadChapterIds.add(ch.id);
     }
   }
+
+  // Null IDs are new rows; every other ID must already be in this serial.
+  // Checked against the sets loaded above rather than re-querying via the guards.
+  if ([...payloadVolumeIds].some((id) => !existingVolumeIds.has(id)))
+    throw new Error("Volume not found.");
+  if ([...payloadChapterIds].some((id) => !existingChapterIds.has(id)))
+    throw new Error("Chapter not found.");
 
   const missingVolumeIds = [...existingVolumeIds].filter(
     (id) => !payloadVolumeIds.has(id),
@@ -798,6 +824,7 @@ export async function syncUserProgress(
 ): Promise<void> {
   const session = await auth();
   if (!session?.user?.id) return;
+  await requireChaptersInSerial(serialId, [chapterId]);
 
   await db
     .insert(userProgress)
