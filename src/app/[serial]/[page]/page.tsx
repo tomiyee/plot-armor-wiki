@@ -38,7 +38,8 @@ interface PageViewProps {
  * generic title so the browser tab does not leak spoilers.
  */
 export async function generateMetadata(props: PageViewProps): Promise<Metadata> {
-  const { serial: serialSlug, page: pageParam } = await props.params;
+  const { params } = props;
+  const { serial: serialSlug, page: pageParam } = await params;
   const serial = await getSerialBySlug(serialSlug);
   if (!serial) return {};
   const [{ cutoffIdx }, page] = await Promise.all([

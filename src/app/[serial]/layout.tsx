@@ -32,7 +32,8 @@ interface SerialLayoutProps {
 export async function generateMetadata(
   props: Pick<SerialLayoutProps, "params">,
 ): Promise<Metadata> {
-  const { serial: serialSlug } = await props.params;
+  const { params } = props;
+  const { serial: serialSlug } = await params;
   const serial = await getSerialBySlug(serialSlug);
   if (!serial) return {};
   return {
