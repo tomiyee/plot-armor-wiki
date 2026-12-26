@@ -316,6 +316,17 @@ export default function HelpPage() {
               readers who haven&rsquo;t seen it yet.
             </Text>
           </div>
+
+          <div className="flex flex-col gap-2">
+            <Text variant="h3">When two characters turn out to be one</Text>
+            <Text>
+              Wiki admins can use <strong>Same as…</strong> in edit mode to
+              redirect one page to another from the chapter of the reveal.
+              Earlier readers still see two separate pages. Content is not
+              merged, so write the combined text on the page you keep. If only
+              one page exists, add a new title at that chapter instead.
+            </Text>
+          </div>
         </section>
 
         {/* ── Section 5 ──────────────────────────────────────────────────────── */}

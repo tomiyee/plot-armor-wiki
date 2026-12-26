@@ -216,6 +216,35 @@ Return:
 
 ---
 
+# Page Redirects
+
+Some stories reveal that two apparently distinct subjects are the same one (a disguise, an alter ego). A **page redirect** joins their pages from the reveal chapter on.
+
+```
+page_redirects  page_id, chapter_id, target_page_id (nullable), PRIMARY KEY (page_id, chapter_id)
+```
+
+Read it like other temporal data: the row with the highest chapter index `<= N` wins. A null target ends an earlier redirect, which covers fake or reversed reveals.
+
+## Rules
+
+- **Before the reveal**, both pages behave normally.
+- **From the reveal on**, the page's URL temporarily redirects to the surviving page, which shows a "Redirected from" note. Search and page lists show only the surviving page, and search finds it by either name. Existing links keep their text.
+- **Content is never merged automatically.** An editor writes the combined text as a revision of the surviving page. Earlier revisions of both pages stay intact.
+- **Spoiler safety:** redirects are resolved on the server at the reader's cutoff. A future redirect is never sent to the browser, and the "Redirected from" note is verified rather than taken from the URL.
+- **Chains** (A to B to C) lead to the final page. **Cycles** are rejected at every chapter.
+- A redirect whose target is deleted or not yet introduced is ignored.
+- The home page can neither redirect nor be a target.
+- Serial admins can open a redirected page itself with `?redirect=no`.
+
+## When to use one
+
+- **Only one page exists:** add a new title at that chapter instead.
+- **Two pages turn out to be one subject:** add a redirect. Keep the page with more content and links, and retitle it if needed.
+- **The identities remain distinct** (a mantle held by several people, a body and its possessor): keep both pages and cross-link them at the reveal.
+
+---
+
 # URL and Slug System
 
 ## Slugs

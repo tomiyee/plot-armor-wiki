@@ -104,6 +104,10 @@ First-time visitors default to chapter 1 with a callout to update.
 - Pages with `intro_chapter_id` > cutoff: fully hidden, title withheld.
 - Search: excludes those pages server-side (same SQL filter).
 
+### Page redirects (identity reveals)
+
+`page_redirects` makes one page redirect to another from a chapter on. Always resolve it with `resolvePageRedirectsAtIdx(serialId, cutoffIdx)`. `fetchSerialPagesAtIdx` deliberately still returns redirected pages because it also supplies wiki-link titles, so any new page list or picker must drop them itself (editor `wikiPages` carry an `isRedirected` flag). Links to a redirected page for admin work need `?redirect=no`.
+
 ### Data Access Layer (DAL)
 
 All DB read queries live in `src/data/`, organized by domain. **Never write a raw `db.select()` directly in a page or layout component — always go through a DAL function.** Before adding a new query, check whether a DAL function already covers the need.
@@ -139,6 +143,7 @@ Write mutations (inserts/updates/deletes) directly in the Server Action that own
 | `src/components/ui/MarkdownRenderer.tsx` | Single source of truth for markdown styling. No `@tailwindcss/typography` — explicit Tailwind classes. Accepts `serialSlug` for wiki links, `sm` for compact mode. |
 | `src/hooks/useServerAction.ts` | Wraps a Server Action in `useTransition` + `router.refresh()`. Use in all Client Components calling Server Actions. |
 | `src/hooks/usePersistedStore.ts` | `useState`-compatible, backed by `localStorage`. SSR-safe via `useSyncExternalStore`, cross-tab via `storage` event. |
+| `src/lib/page-redirects.ts` | Pure redirect rules: active row at a cutoff, chain following, cycle detection. |
 | `src/lib/serial-types.ts` | `ChapterType`/`VolumeType` types, arrays, parsers, Select options. Single source of truth — don't duplicate. |
 | `src/lib/refs.ts` | `{{ref\|token\|quote=…}}` parse/format shared by renderer, editor, and `WikiPageRefsContext`. Quotes are optional, repeatable, and percent-encoded; ordinals key on the token only. `MarkdownRenderer` always appends `<RefList>` after the content when refs exist (page-wide maps via `refOrdinalMap`/`refQuotesMap`, else computed locally). |
 
