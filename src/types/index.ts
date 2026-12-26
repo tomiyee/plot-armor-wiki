@@ -79,6 +79,11 @@ export type SerialPageStub = Pick<WikiPageRow, "id" | "name" | "slug" | "introCh
 /** Minimal page stub — enough to build option lists and wiki-link autocomplete entries. */
 export type PageStub = Pick<WikiPageRow, "id" | "name" | "slug">;
 
+/** The parts of a live page's URL, for the sitemap. The home page lives at `/{serialSlug}`. */
+export type SitemapPageStub = Pick<WikiPageRow, "slug" | "isHomePage"> & {
+  serialSlug: string;
+};
+
 /**
  * A parent page stub with routing information, used to render breadcrumb links.
  * `isHomePage` lets the breadcrumb skip the serial home, which the first crumb already covers.

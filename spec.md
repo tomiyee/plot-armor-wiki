@@ -105,7 +105,23 @@ When rendering a page for a user:
 
 The page itself is temporal.
 
-A page only exists for users once its visibility chapter has been reached.
+A page is only listed, linked and searchable for users once its visibility chapter has been reached.
+
+### Spoiler Gate
+
+Opening a page's URL directly always returns its latest content in the HTML, so search engines can index it. Anything past the reader's cutoff is collapsed behind a gate:
+
+- **Page not introduced yet:** the whole page, including its title, is gated. The gate names the intro chapter and the reader's current chapter.
+- **Page with later revisions:** the page renders at the cutoff, with the gate above its title. Revealing swaps the page for its latest version; the two are never shown together. Readers can hide this banner everywhere, and restore it from the account menu. The choice is stored per browser. The gate on pages not introduced yet can't be hidden.
+
+Every visitor at the same cutoff gets the same page content. Content must never vary by user agent, which search engines penalize as cloaking.
+
+### Search and Social Previews
+
+- Pages with an intro chapter or revision after the first chapter set `nosnippet` and `max-image-preview:none`, so results show only a title and URL.
+- `<title>` uses the title at the intro chapter (or the reader's cutoff, if later), so later renames don't leak. The title and slug are public, so neither should be a spoiler.
+- Social descriptions are neutral, and no image is set.
+- `/sitemap.xml` lists every live page, and `/robots.txt` disallows `/admin`.
 
 ---
 

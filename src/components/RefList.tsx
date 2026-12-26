@@ -15,6 +15,8 @@ type RefListProps = {
   chapterType?: string;
   /** Chapter name → idx map for chapter link routing. */
   wikiChapters?: Record<string, number>;
+  /** Prefix for anchor ids; must match the citations' prefix. */
+  refIdPrefix?: string;
 };
 
 /**
@@ -26,7 +28,7 @@ type RefListProps = {
  * <RefList ordinalMap={ordinalMap} quotesMap={quotesMap} serialSlug="one-piece" />
  */
 export function RefList(props: RefListProps) {
-  const { ordinalMap, quotesMap, ...markdownProps } = props;
+  const { ordinalMap, quotesMap, refIdPrefix = "", ...markdownProps } = props;
   if (ordinalMap.size === 0) return null;
   return (
     // flow-root narrows the box beside a floated infobox so the divider
@@ -37,9 +39,9 @@ export function RefList(props: RefListProps) {
       </Text>
       <ol className="mb-4 flex flex-col gap-2 text-sm">
         {[...ordinalMap.entries()].map(([token, n]) => (
-          <li key={token} id={`ref-${n}`} className="flex gap-2">
+          <li key={token} id={`${refIdPrefix}ref-${n}`} className="flex gap-2">
             <a
-              href={`#ref-cite-${n}`}
+              href={`#${refIdPrefix}ref-cite-${n}`}
               className="shrink-0 text-muted-foreground hover:text-foreground"
             >
               [{n}]
