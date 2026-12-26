@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Text } from "@/components/ui/Text";
@@ -11,6 +12,8 @@ import { NewPageForm } from "./NewPageForm";
 import { getSerialBySlug } from "@/data/serials/queries";
 import { getChapterCutoff } from "@/data/chapters/queries";
 import { getNewPageFormData } from "./queries";
+
+export const metadata: Metadata = { title: "New page" };
 
 interface NewPagePageProps {
   /** Next.js dynamic route params containing the `serial` slug. */
