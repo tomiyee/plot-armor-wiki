@@ -408,6 +408,7 @@ export default async function PageView(props: PageViewProps) {
         serialSlug={serialSlug}
         pageSlug={decodedPageSlug}
         pageId={page.id}
+        pageTitle={displayTitle}
         pageTitleEntries={pageTitleEntries}
         pageRedirectEntries={pageRedirectEntries}
         content={pageContent.content}

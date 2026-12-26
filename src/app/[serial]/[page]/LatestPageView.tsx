@@ -49,12 +49,15 @@ export async function LatestPageView(props: LatestPageViewProps) {
     PG_INT_MAX,
   );
 
+  const title = resolvedTitle ?? page.name;
+
   return (
     <Box col className="gap-6">
-      <Text variant="h1">{resolvedTitle ?? page.name}</Text>
+      <Text variant="h1">{title}</Text>
       <PageReadView
         serialSlug={serial.slug}
         pageId={page.id}
+        pageTitle={title}
         content={content.content}
         contentLastUpdatedChapterIdx={content.lastUpdatedChapterIdx}
         infoboxContent={infobox.content}
