@@ -35,6 +35,8 @@ interface EditModeContextValue {
   /** Called by `<EditModeAdminSetter>` to propagate server-resolved admin status. */
   setIsAdmin: (value: boolean) => void;
   toggle: () => void;
+  /** Enters edit mode; unlike `toggle`, does nothing when already editing. */
+  startEditing: () => void;
   /**
    * Register save/discard callbacks for the currently mounted editable component.
    * Returns a deregister function - call it in a useEffect cleanup.
@@ -90,6 +92,8 @@ export function EditModeProvider({ children }: { children: ReactNode }) {
   const toggle = useCallback(() => {
     setIsEditing((prev) => !prev);
   }, []);
+
+  const startEditing = useCallback(() => setIsEditing(true), []);
 
   const registerHandlers = useCallback((handlers: EditHandlers) => {
     const id = nextIdRef.current++;
@@ -164,6 +168,7 @@ export function EditModeProvider({ children }: { children: ReactNode }) {
         isAdmin,
         setIsAdmin,
         toggle,
+        startEditing,
         registerHandlers,
         save,
         discard,

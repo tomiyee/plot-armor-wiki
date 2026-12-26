@@ -43,8 +43,17 @@ async function generateUniqueSlug(
 }
 
 /**
- * Creates a new wiki page under the given serial, then redirects to the
- * page's URL. Also inserts an initial `page_titles` entry and, when a parent
+ * `edit=intro` opens the editor at the page's intro chapter, so the first version
+ * covers every reader who can see the page rather than starting at the creator's
+ * own, possibly later, progress.
+ */
+function newPageEditUrl(serialSlug: string, pageSlug: string): string {
+  return `/${serialSlug}/${encodeURIComponent(pageSlug)}?edit=intro`;
+}
+
+/**
+ * Creates a new wiki page under the given serial, then redirects to its
+ * editor. Also inserts an initial `page_titles` entry and, when a parent
  * page is provided, a `page_relationships` row linking parent → new page.
  *
  * @example
@@ -105,7 +114,7 @@ export async function createPage(serialSlug: string, formData: FormData) {
 
     if (existing) {
       revalidatePath(`/${serialSlug}`, "layout");
-      redirect(`/${serialSlug}/${encodeURIComponent(existing.slug)}`);
+      redirect(newPageEditUrl(serialSlug, existing.slug));
     }
   }
 
@@ -164,12 +173,12 @@ export async function createPage(serialSlug: string, formData: FormData) {
         .where(eq(pages.idempotencyKey, idempotencyKey));
       if (race) {
         revalidatePath(`/${serialSlug}`, "layout");
-        redirect(`/${serialSlug}/${encodeURIComponent(race.slug)}`);
+        redirect(newPageEditUrl(serialSlug, race.slug));
       }
     }
     throw err;
   }
 
   revalidatePath(`/${serialSlug}`, "layout");
-  redirect(`/${serialSlug}/${encodeURIComponent(slug)}`);
+  redirect(newPageEditUrl(serialSlug, slug));
 }

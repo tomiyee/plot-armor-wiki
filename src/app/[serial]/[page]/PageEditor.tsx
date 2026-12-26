@@ -30,6 +30,7 @@ import { Select } from "@/components/ui/Select";
 import { useEditMode } from "@/contexts/EditModeContext";
 import { Banner } from "@/components/ui/Banner";
 import { WritingAsOfBanner } from "./WritingAsOfBanner";
+import { ContentGapNotice } from "./ContentGapNotice";
 import { PageReadView } from "./PageReadView";
 import { PageTitlesPanel } from "./PageTitlesPanel";
 import { PageRedirectsPanel } from "./PageRedirectsPanel";
@@ -74,6 +75,11 @@ interface PageEditorProps {
   content: string;
   /** Chapter idx the body content was last updated at, or null if never saved. */
   contentLastUpdatedChapterIdx: number | null;
+  /**
+   * Lowest chapter idx with body content, or null when there is none. May be past
+   * the reader's cutoff, so it is only populated for admins.
+   */
+  firstContentChapterIdx?: number | null;
   /** The page's merged infobox content at the reader's current cutoff. Empty string when absent. */
   infoboxContent: string;
   /** Chapter idx the infobox content was last updated at, or null if never saved. */
@@ -115,13 +121,12 @@ interface PageEditorProps {
    */
   chapterType?: string;
   /**
-   * The DB id of the chapter this page was introduced in. Passed alongside
-   * `introChapterIdx` so the admin intro-chapter selector can stage a change
-   * that Save writes via `updatePageIntroChapter`.
+   * The DB id of the chapter this page was introduced in, or null for the home
+   * page. The admin intro-chapter selector stages a change to it that Save writes
+   * via `updatePageIntroChapter`. Earlier chapters are disabled in the "Writing
+   * as of:" selector.
    */
   introChapterId: number | null;
-  /** The idx of the chapter this page was introduced in. Chapters before this are disabled in the "Writing as of:" selector. */
-  introChapterIdx: number | null;
   /**
    * Child pages that are actively related to this page at the reader's chapter
    * cutoff (derived from `page_relationships`). Rendered as a sub-page list
@@ -162,6 +167,11 @@ interface PageEditorProps {
    * for resolving this value via `isSerialAdmin`.
    */
   isAdmin?: boolean;
+  /**
+   * Opens the editor at the intro chapter on arrival, used after page creation.
+   * @default false
+   */
+  openAtIntroChapter?: boolean;
   /**
    * Whether the current user is authenticated (but not necessarily an admin).
    * When `true` and `isAdmin` is false, shows the "Suggest an Edit" button in
@@ -234,7 +244,7 @@ interface PageEditorProps {
  *   headChapterId={5}
  *   readingChapterId={3}
  *   wikiPages={[{ name: 'Luffy' }]}
- *   introChapterIdx={1}
+ *   introChapterId={5}
  *   childPages={[]}
  *   parentPages={[]}
  *   allSerialPages={[]}
@@ -249,6 +259,7 @@ export function PageEditor(props: PageEditorProps) {
     pageRedirectEntries = NO_REDIRECTS,
     content,
     contentLastUpdatedChapterIdx,
+    firstContentChapterIdx = null,
     infoboxContent,
     infoboxLastUpdatedChapterIdx,
     floaterImageUrl,
@@ -260,7 +271,6 @@ export function PageEditor(props: PageEditorProps) {
     wikiChapters,
     chapterType,
     introChapterId,
-    introChapterIdx,
     childPages,
     parentPages,
     allSerialPages,
@@ -268,6 +278,7 @@ export function PageEditor(props: PageEditorProps) {
     editModeHeader,
     subPagesAdornment,
     isAdmin = false,
+    openAtIntroChapter = false,
     isAuthenticated = false,
     pendingSuggestionCount: _pendingSuggestionCount = 0,
     pendingSuggestions = [],
@@ -275,7 +286,13 @@ export function PageEditor(props: PageEditorProps) {
   } = props;
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const { isEditing, registerHandlers, setIsDirty } = useEditMode();
+  const {
+    isEditing,
+    isAdmin: isEditModeReady,
+    startEditing,
+    registerHandlers,
+    setIsDirty,
+  } = useEditMode();
 
   const [draftContent, setDraftContent] = useState(content);
   const [currentContentLastUpdatedIdx, setCurrentContentLastUpdatedIdx] =
@@ -344,6 +361,13 @@ export function PageEditor(props: PageEditorProps) {
   const [draftIntroChapterId, setDraftIntroChapterId] = useState<number | null>(
     introChapterId,
   );
+
+  // Where the page first becomes visible. The home page has no intro chapter and
+  // is visible from the start. Follows the draft so moving the intro counts.
+  const introChapter =
+    draftIntroChapterId === null
+      ? allChapters[0]
+      : allChapters.find((c) => c.id === draftIntroChapterId);
 
   // Filter pending suggestions to those whose target chapter is within the admin's
   // reading cutoff. Suggestions targeting chapters beyond the cutoff could reveal
@@ -687,6 +711,40 @@ export function PageEditor(props: PageEditorProps) {
     });
   }
 
+  // The body sits below the page settings, so openers that are about writing
+  // scroll to it once the editor has rendered.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const shouldScrollToBody = useRef(false);
+  useEffect(() => {
+    if (!isEditing || !shouldScrollToBody.current) return;
+    shouldScrollToBody.current = false;
+    bodyRef.current?.scrollIntoView({ block: "start" });
+  }, [isEditing]);
+
+  /** Enters edit mode at the chapter where the page first becomes visible. */
+  function openEditorAtIntro() {
+    shouldScrollToBody.current = true;
+    if (introChapter && introChapter.id !== selectedChapterId) {
+      handleChapterChange(introChapter.id);
+    }
+    startEditing();
+  }
+
+  // Honour `?edit=intro` once. Waits for the context's isAdmin because
+  // EditModeAdminSetter exits edit mode when its effect is cleaned up, which
+  // Strict Mode does right after mount.
+  const hasOpenedAtIntro = useRef(false);
+  useEffect(() => {
+    if (!openAtIntroChapter || !isEditModeReady || hasOpenedAtIntro.current)
+      return;
+    hasOpenedAtIntro.current = true;
+    openEditorAtIntro();
+    // Drop the param so a refresh doesn't reopen the editor. Not router.replace,
+    // which would re-fetch the page under the open editor.
+    window.history.replaceState(null, "", window.location.pathname);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openAtIntroChapter, isEditModeReady]);
+
   function handleRemoveRevisionConfirmed(kind: "content" | "infobox") {
     const isBody = kind === "content";
     const lastUpdatedIdx = isBody
@@ -786,6 +844,8 @@ export function PageEditor(props: PageEditorProps) {
           }
           subPagesAdornment={subPagesAdornment}
           isHomePage={isHomePage}
+          hasLaterContent={firstContentChapterIdx !== null}
+          onWriteContent={isAdmin && introChapter ? openEditorAtIntro : undefined}
           readingChapterName={
             allChapters.find((c) => c.id === readingChapterId)?.displayName ??
             allChapters[0]?.displayName
@@ -796,8 +856,8 @@ export function PageEditor(props: PageEditorProps) {
   }
 
   // ── Edit mode ────────────────────────────────────────────────────────────────
-  const selectedChapterIdx =
-    allChapters.find((c) => c.id === selectedChapterId)?.idx ?? null;
+  const selectedChapter = allChapters.find((c) => c.id === selectedChapterId);
+  const selectedChapterIdx = selectedChapter?.idx ?? null;
 
   function buildChapterGroupOptions(
     isDisabled: (ch: ChapterData) => boolean,
@@ -824,10 +884,11 @@ export function PageEditor(props: PageEditorProps) {
   const introChapterSelectOptions = buildChapterGroupOptions(() => false);
 
   // Chapters before the page's intro chapter are disabled - content can't predate the page.
+  // Uses the draft intro, which Save applies before it writes content.
   // Chapters beyond the reader's cutoff are also disabled - editors can't write spoilers.
   const chapterSelectOptions = buildChapterGroupOptions(
     (ch) =>
-      (introChapterIdx !== null && ch.idx < introChapterIdx) ||
+      (introChapter !== undefined && ch.idx < introChapter.idx) ||
       (readingCutoffIdx !== null && ch.idx > readingCutoffIdx),
   );
 
@@ -951,24 +1012,42 @@ export function PageEditor(props: PageEditorProps) {
         />
       )}
 
-      <PageContentEditor
-        label="Body"
-        isBody
-        savedContent={content}
-        draftContent={draftContent}
-        lastUpdatedIdx={currentContentLastUpdatedIdx}
-        selectedChapterIdx={selectedChapterIdx}
-        onChange={setDraftContent}
-        serialSlug={serialSlug}
-        wikiPages={editorWikiPages}
-        wikiChapters={wikiChapters}
-        chapterType={chapterType}
-        previousRevisionContent={previousContent}
-        previousRevisionChapterIdx={previousContentRevisionChapterIdx}
-        onConfirmRemove={() => handleRemoveRevisionConfirmed("content")}
-        allChapters={allChapters}
-        nextRevisionChapterIdx={nextContentRevisionChapterIdx}
-      />
+      {/* scroll-mt clears the sticky "Content version as of" bar. */}
+      <div ref={bodyRef} className="flex flex-col gap-6 scroll-mt-16">
+        {introChapter && selectedChapter && (
+          <ContentGapNotice
+            introChapter={introChapter}
+            selectedChapter={selectedChapter}
+            firstContentIdx={firstContentChapterIdx}
+            readingCutoffIdx={readingCutoffIdx}
+            allChapters={allChapters}
+            chapterType={chapterType ?? "Chapter"}
+            hasSubPages={childPages.length > 0}
+            isDirty={isDirty}
+            isPending={isPending}
+            onSwitchToIntro={() => handleChapterChange(introChapter.id)}
+          />
+        )}
+
+        <PageContentEditor
+          label="Body"
+          isBody
+          savedContent={content}
+          draftContent={draftContent}
+          lastUpdatedIdx={currentContentLastUpdatedIdx}
+          selectedChapterIdx={selectedChapterIdx}
+          onChange={setDraftContent}
+          serialSlug={serialSlug}
+          wikiPages={editorWikiPages}
+          wikiChapters={wikiChapters}
+          chapterType={chapterType}
+          previousRevisionContent={previousContent}
+          previousRevisionChapterIdx={previousContentRevisionChapterIdx}
+          onConfirmRemove={() => handleRemoveRevisionConfirmed("content")}
+          allChapters={allChapters}
+          nextRevisionChapterIdx={nextContentRevisionChapterIdx}
+        />
+      </div>
 
       <PageInfoboxPanel
         savedContent={infoboxContent}

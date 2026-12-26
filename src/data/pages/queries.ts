@@ -22,7 +22,9 @@ import {
   isNull,
   lte,
   max,
+  min,
   or,
+  sql,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
@@ -509,6 +511,27 @@ export async function fetchPageContentAtIdx(
     content: row?.content ?? "",
     lastUpdatedChapterIdx: row?.chapterIdx ?? null,
   };
+}
+
+/**
+ * Returns the lowest chapter idx at which a page has a non-blank body, or null
+ * when it has none. Ignores the reader's cutoff, so the result can be a spoiler:
+ * fetch it for admins only, and don't name a chapter past their cutoff.
+ */
+export async function fetchFirstContentChapterIdx(
+  pageId: number,
+): Promise<number | null> {
+  const [row] = await db
+    .select({ firstIdx: min(chapters.idx) })
+    .from(pageContentRevisions)
+    .innerJoin(chapters, eq(pageContentRevisions.chapterId, chapters.id))
+    .where(
+      and(
+        eq(pageContentRevisions.pageId, pageId),
+        sql`trim(${pageContentRevisions.content}) <> ''`,
+      ),
+    );
+  return row?.firstIdx ?? null;
 }
 
 /**

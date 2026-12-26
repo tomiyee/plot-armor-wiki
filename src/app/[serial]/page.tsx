@@ -8,6 +8,7 @@ import {
   fetchSerialHomePage,
   fetchDeletedPages,
   fetchPageContentAtIdx,
+  fetchFirstContentChapterIdx,
   fetchPageInfoboxAtIdx,
   fetchPageChildPagesAtIdx,
   fetchPageTitleEntries,
@@ -120,6 +121,7 @@ export default async function SerialPage(props: SerialPageProps) {
   // ── Home page content ─────────────────────────────────────────────────────
   let content = "";
   let contentLastUpdatedChapterIdx: number | null = null;
+  let firstContentChapterIdx: number | null = null;
   let infoboxContent = "";
   let infoboxLastUpdatedChapterIdx: number | null = null;
   let floaterImageUrl: string | null = null;
@@ -127,15 +129,23 @@ export default async function SerialPage(props: SerialPageProps) {
   let homePageTitleEntries: PageTitleEntry[] = [];
 
   if (homePage) {
-    const [pageContent, infobox, fetchedChildPages, titleEntries] = await Promise.all([
+    const [
+      pageContent,
+      infobox,
+      fetchedChildPages,
+      titleEntries,
+      firstContentIdx,
+    ] = await Promise.all([
       fetchPageContentAtIdx(homePage.id, cutoffIdx),
       fetchPageInfoboxAtIdx(homePage.id, cutoffIdx),
       fetchPageChildPagesAtIdx(homePage.id, cutoffIdx),
       fetchPageTitleEntries(homePage.id),
+      isAdmin ? fetchFirstContentChapterIdx(homePage.id) : Promise.resolve(null),
     ]);
 
     content = pageContent.content;
     contentLastUpdatedChapterIdx = pageContent.lastUpdatedChapterIdx;
+    firstContentChapterIdx = firstContentIdx;
     infoboxContent = infobox.content;
     infoboxLastUpdatedChapterIdx = infobox.lastUpdatedChapterIdx;
     floaterImageUrl = infobox.imageUrl;
@@ -219,6 +229,7 @@ export default async function SerialPage(props: SerialPageProps) {
               pageTitleEntries={homePageTitleEntries}
               content={content}
               contentLastUpdatedChapterIdx={contentLastUpdatedChapterIdx}
+              firstContentChapterIdx={firstContentChapterIdx}
               infoboxContent={infoboxContent}
               infoboxLastUpdatedChapterIdx={infoboxLastUpdatedChapterIdx}
               floaterImageUrl={floaterImageUrl}
@@ -233,7 +244,6 @@ export default async function SerialPage(props: SerialPageProps) {
               }))}
               chapterType={serial.chapterType}
               introChapterId={null}
-              introChapterIdx={null}
               childPages={childPages}
               parentPages={[]}
               allSerialPages={[]}
