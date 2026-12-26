@@ -266,7 +266,7 @@ export async function reorderChapters(
 ) {
   await requireSerialAdmin(serialId);
   if (orderedChapterIds.length === 0) return;
-  await requireVolumesInSerial(serialId, [volumeId]);
+  // The volume itself is checked by the serial-scoped select below.
   await requireChaptersInSerial(serialId, orderedChapterIds);
 
   await db.transaction(async (tx) => {
@@ -275,7 +275,7 @@ export async function reorderChapters(
       .from(volumes)
       .where(and(eq(volumes.id, volumeId), eq(volumes.serialId, serialId)));
 
-    if (!targetVolume) throw new Error("Volume not found");
+    if (!targetVolume) throw new Error("Volume not found.");
 
     // baseIdx is the highest global idx among all chapters that precede this volume,
     // so we can start numbering this volume's chapters immediately after.
@@ -340,11 +340,13 @@ export async function reorderAllChapters(
   await requireSerialAdmin(serialId);
   if (volumeOrder.length === 0) return;
 
-  await requireVolumesInSerial(serialId, volumeOrder);
-  await requireChaptersInSerial(
-    serialId,
-    volumeOrder.flatMap((volumeId) => chaptersByVolumeId[volumeId] ?? []),
-  );
+  await Promise.all([
+    requireVolumesInSerial(serialId, volumeOrder),
+    requireChaptersInSerial(
+      serialId,
+      volumeOrder.flatMap((volumeId) => chaptersByVolumeId[volumeId] ?? []),
+    ),
+  ]);
 
   await db.transaction(async (tx) => {
     let idx = 0;
@@ -574,8 +576,11 @@ export async function bulkApplyToc(
   }
 
   // Null IDs are new rows; every other ID must already be in this serial.
-  await requireVolumesInSerial(serialId, [...payloadVolumeIds]);
-  await requireChaptersInSerial(serialId, [...payloadChapterIds]);
+  // Checked against the sets loaded above rather than re-querying via the guards.
+  if ([...payloadVolumeIds].some((id) => !existingVolumeIds.has(id)))
+    throw new Error("Volume not found.");
+  if ([...payloadChapterIds].some((id) => !existingChapterIds.has(id)))
+    throw new Error("Chapter not found.");
 
   const missingVolumeIds = [...existingVolumeIds].filter(
     (id) => !payloadVolumeIds.has(id),
