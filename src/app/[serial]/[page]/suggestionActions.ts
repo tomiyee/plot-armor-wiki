@@ -5,6 +5,7 @@ import { chapters, pageInfoboxContentRevisions, pageSuggestions } from "@/db/sch
 import { and, eq, lte, max } from "drizzle-orm";
 import {
   requireAuthenticated,
+  requireChaptersInSerial,
   requireSerialAdminByPageId,
   isSerialAdmin,
 } from "@/lib/auth-guard";
@@ -85,6 +86,8 @@ export async function submitPageSuggestion(
     return {
       error: "Admins should use the edit mode to save content directly.",
     };
+
+  await requireChaptersInSerial(serialId, [targetChapterId]);
 
   await db.insert(pageSuggestions).values({
     pageId,

@@ -51,6 +51,7 @@ import {
   DialogFooter,
   DialogClose,
 } from "@/components/ui/Dialog";
+import { useToast } from "@/components/ui/Toast";
 import { useServerAction } from "@/hooks/useServerAction";
 import { usePersistedStore } from "@/hooks/usePersistedStore";
 import {
@@ -999,6 +1000,7 @@ export function SerialEditor(props: SerialEditorProps) {
 
   const router = useRouter();
   const [, startTransition] = useTransition();
+  const { toast } = useToast();
 
   // Local optimistic ordering - updated immediately on drag, server-confirmed on refresh.
   const [volumes, setVolumes] = useState<Volume[]>(initialVolumes);
@@ -1012,6 +1014,25 @@ export function SerialEditor(props: SerialEditorProps) {
     setPrevInitialVolumes(initialVolumes);
     setVolumes(initialVolumes);
     setChaptersByVolume(initialChaptersByVolume);
+  }
+
+  // Actions reject IDs deleted in another tab, so drop any optimistic order and
+  // refetch. The copy is generic because production builds mask action errors.
+  function handleActionError() {
+    setVolumes(initialVolumes);
+    setChaptersByVolume(initialChaptersByVolume);
+    toast({
+      title: "Couldn't save your change",
+      description:
+        "The list may have changed since you opened it. It has been refreshed, so please try again.",
+      variant: "error",
+    });
+    router.refresh();
+  }
+
+  function handleDeleteError() {
+    setPendingDelete(null);
+    handleActionError();
   }
 
   // Tracks what is currently being dragged; drives DragOverlay content.
@@ -1138,10 +1159,20 @@ export function SerialEditor(props: SerialEditorProps) {
     const fd = new FormData();
     if (pendingDelete.type === "volume") {
       fd.set("volumeId", String(pendingDelete.id));
-      run(deleteVolumeAction, fd, () => setPendingDelete(null));
+      run(
+        deleteVolumeAction,
+        fd,
+        () => setPendingDelete(null),
+        handleDeleteError,
+      );
     } else {
       fd.set("chapterId", String(pendingDelete.id));
-      run(deleteChapterAction, fd, () => setPendingDelete(null));
+      run(
+        deleteChapterAction,
+        fd,
+        () => setPendingDelete(null),
+        handleDeleteError,
+      );
     }
   }
 
@@ -1222,8 +1253,12 @@ export function SerialEditor(props: SerialEditorProps) {
       const reordered = arrayMove(volumes, oldIndex, newIndex);
       setVolumes(reordered);
       startTransition(async () => {
-        await reorderVolumesAction(reordered.map((v) => v.id));
-        router.refresh();
+        try {
+          await reorderVolumesAction(reordered.map((v) => v.id));
+          router.refresh();
+        } catch {
+          handleActionError();
+        }
       });
     } else if (active.data.current?.type === "chapter") {
       // Cross-volume moves were applied in onDragOver; apply within-volume arrayMove here.
@@ -1255,16 +1290,20 @@ export function SerialEditor(props: SerialEditorProps) {
       }
 
       startTransition(async () => {
-        await reorderAllChaptersAction(
-          volumes.map((v) => v.id),
-          Object.fromEntries(
-            Object.entries(finalChaptersByVolume).map(([vid, chs]) => [
-              Number(vid),
-              chs.map((c) => c.id),
-            ]),
-          ),
-        );
-        router.refresh();
+        try {
+          await reorderAllChaptersAction(
+            volumes.map((v) => v.id),
+            Object.fromEntries(
+              Object.entries(finalChaptersByVolume).map(([vid, chs]) => [
+                Number(vid),
+                chs.map((c) => c.id),
+              ]),
+            ),
+          );
+          router.refresh();
+        } catch {
+          handleActionError();
+        }
       });
     }
   }
@@ -1272,10 +1311,15 @@ export function SerialEditor(props: SerialEditorProps) {
   function handleAddChapterSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
-    run(addChapterAction, new FormData(form), () => {
-      form.reset();
-      setAddingChapterToVolumeId(null);
-    });
+    run(
+      addChapterAction,
+      new FormData(form),
+      () => {
+        form.reset();
+        setAddingChapterToVolumeId(null);
+      },
+      handleActionError,
+    );
   }
 
   const activeVolume =
@@ -1363,7 +1407,9 @@ export function SerialEditor(props: SerialEditorProps) {
                     setRenamingVolumeId(volume.id);
                     setRenamingChapterId(null);
                   }}
-                  onSaveRenameVolume={(fd) => run(renameVolumeAction, fd)}
+                  onSaveRenameVolume={(fd) =>
+                    run(renameVolumeAction, fd, undefined, handleActionError)
+                  }
                   onCancelRenameVolume={() => setRenamingVolumeId(null)}
                   onDeleteVolume={() =>
                     setPendingDelete({
@@ -1376,7 +1422,9 @@ export function SerialEditor(props: SerialEditorProps) {
                     setRenamingChapterId(id);
                     setRenamingVolumeId(null);
                   }}
-                  onSaveRenameChapter={(fd) => run(renameChapterAction, fd)}
+                  onSaveRenameChapter={(fd) =>
+                    run(renameChapterAction, fd, undefined, handleActionError)
+                  }
                   onCancelRenameChapter={() => setRenamingChapterId(null)}
                   onDeleteChapter={(id, name) =>
                     setPendingDelete({ type: "chapter", id, name })

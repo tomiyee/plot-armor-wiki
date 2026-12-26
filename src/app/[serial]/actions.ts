@@ -824,6 +824,7 @@ export async function syncUserProgress(
 ): Promise<void> {
   const session = await auth();
   if (!session?.user?.id) return;
+  await requireChaptersInSerial(serialId, [chapterId]);
 
   await db
     .insert(userProgress)

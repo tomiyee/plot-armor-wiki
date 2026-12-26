@@ -13,12 +13,14 @@ import {
 } from "@/db/schema";
 import { and, asc, desc, eq, gt, lt, max, min, ne, or, sql } from "drizzle-orm";
 import {
+  requireChaptersInSerial,
   requireSerialAdminBySlug,
   requireSerialAdminByPageId,
 } from "@/lib/auth-guard";
 import { applyPageContentRevision, applyPageInfoboxRevision } from "./revisionHelpers";
 import { getSerialBySlug } from "@/data/serials/queries";
 import { getChapterIdxById } from "@/data/chapters/queries";
+import { fetchSerialIdByPageId } from "@/data/suggestions/queries";
 import {
   resolvePageTitlesAtIdx,
   fetchActiveParentPagesAtIdx,
@@ -95,6 +97,8 @@ export async function savePageContent(
 ): Promise<void> {
   await requireSerialAdminBySlug(serialSlug);
   const { serialId, pageId } = await resolvePageIds(serialSlug, pageSlug);
+  if (targetChapterId !== undefined)
+    await requireChaptersInSerial(serialId, [targetChapterId]);
   const headChapterId = targetChapterId ?? (await getHeadChapterId(serialId));
 
   await db.transaction(async (tx) => {
@@ -297,7 +301,8 @@ export async function addPageTitle(
   title: string,
 ): Promise<void> {
   await requireSerialAdminBySlug(serialSlug);
-  const { pageId } = await resolvePageIds(serialSlug, pageSlug);
+  const { serialId, pageId } = await resolvePageIds(serialSlug, pageSlug);
+  await requireChaptersInSerial(serialId, [chapterId]);
   await db
     .insert(pageTitles)
     .values({ pageId, chapterId, title: title.trim() })
@@ -362,14 +367,9 @@ export async function updatePageIntroChapter(
   // Verify the chapter exists AND belongs to the same serial as the page.
   // chapters.idx is serial-scoped; a cross-serial intro chapter would corrupt
   // the spoiler gate (idx values are meaningless across serials).
-  const [chapterRow] = await db
-    .select({ id: chapters.id })
-    .from(chapters)
-    .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
-    .innerJoin(pages, and(eq(volumes.serialId, pages.serialId), eq(pages.id, pageId)))
-    .where(eq(chapters.id, chapterId))
-    .limit(1);
-  if (!chapterRow) throw new Error("Chapter not found");
+  await requireChaptersInSerial(await fetchSerialIdByPageId(pageId), [
+    chapterId,
+  ]);
 
   await db
     .update(pages)
@@ -788,6 +788,9 @@ export async function addPageRelationship(
   chapterId: number,
 ): Promise<{ error?: string }> {
   await requireSerialAdminByPageId(childPageId);
+  await requireChaptersInSerial(await fetchSerialIdByPageId(childPageId), [
+    chapterId,
+  ]);
 
   if (childPageId === parentPageId) {
     return { error: "A page cannot be its own parent." };
@@ -835,6 +838,9 @@ export async function removePageRelationship(
   chapterId: number,
 ): Promise<{ error?: string }> {
   await requireSerialAdminByPageId(childPageId);
+  await requireChaptersInSerial(await fetchSerialIdByPageId(childPageId), [
+    chapterId,
+  ]);
 
   // Count OTHER active parents for this child (conservative - unfiltered).
   const allRows = await db

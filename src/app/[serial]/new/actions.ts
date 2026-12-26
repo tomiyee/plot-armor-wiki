@@ -7,7 +7,10 @@ import { pages, pageTitles, pageRelationships } from "@/db/schema";
 import { and, eq, like } from "drizzle-orm";
 import type { PostgresError } from "postgres";
 import { titleToSlug } from "@/lib/slug";
-import { requireSerialAdminBySlug } from "@/lib/auth-guard";
+import {
+  requireChaptersInSerial,
+  requireSerialAdminBySlug,
+} from "@/lib/auth-guard";
 import { getSerialBySlug } from "@/data/serials/queries";
 
 /**
@@ -105,6 +108,8 @@ export async function createPage(serialSlug: string, formData: FormData) {
       redirect(`/${serialSlug}/${encodeURIComponent(existing.slug)}`);
     }
   }
+
+  await requireChaptersInSerial(serial.id, [introChapterId]);
 
   const slug = await generateUniqueSlug(serial.id, trimmedName);
 
