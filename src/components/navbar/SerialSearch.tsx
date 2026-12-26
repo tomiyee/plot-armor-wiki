@@ -194,12 +194,9 @@ export function SerialSearch(props: SerialSearchProps) {
               >
                 <div className="flex min-w-0 flex-col">
                   {page.name}
-                  {page.matchedTitle && (
+                  {page.previousTitle && (
                     <Text as="span" muted className="text-xs">
-                      {page.matchedTitle.isRedirect
-                        ? "Redirected from"
-                        : "Previously"}{" "}
-                      &ldquo;{page.matchedTitle.title}&rdquo;
+                      Previously <em>{page.previousTitle}</em>
                     </Text>
                   )}
                 </div>

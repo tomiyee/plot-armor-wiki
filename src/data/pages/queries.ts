@@ -31,7 +31,6 @@ import {
 } from "@/lib/page-redirects";
 import type {
   PageStub,
-  MatchedPageTitle,
   SerialPageStub,
   ParentPageStub,
   WikiPageRow,
@@ -715,7 +714,7 @@ export async function searchPagesByNameAtIdx(
   serialId: number,
   cutoffIdx: number,
   query: string,
-): Promise<(PageStub & { matchedTitles: MatchedPageTitle[] })[]> {
+): Promise<(PageStub & { matchedTitles: string[] })[]> {
   const trimmed = query.trim();
   if (!trimmed) return [];
 
@@ -783,10 +782,10 @@ export async function searchPagesByNameAtIdx(
     matchedTitles: [
       ...titleRows
         .filter((t) => t.pageId === page.id)
-        .map((t) => ({ title: t.title, isRedirect: false })),
+        .map((t) => t.title),
       ...titleRows
         .filter((t) => redirects.get(t.pageId) === page.id)
-        .map((t) => ({ title: t.title, isRedirect: true })),
+        .map((t) => t.title),
     ],
   }));
 }

@@ -79,14 +79,6 @@ export type SerialPageStub = Pick<WikiPageRow, "id" | "name" | "slug" | "introCh
 /** Minimal page stub — enough to build option lists and wiki-link autocomplete entries. */
 export type PageStub = Pick<WikiPageRow, "id" | "name" | "slug">;
 
-/** A revealed title that matched a page search. */
-export type MatchedPageTitle = {
-  /** The matching title text. */
-  title: string;
-  /** True when the title belongs to a page that redirects to the result, not to the result itself. */
-  isRedirect: boolean;
-};
-
 /**
  * A parent page stub with routing information, used to render breadcrumb links.
  * `isHomePage` lets the breadcrumb skip the serial home, which the first crumb already covers.

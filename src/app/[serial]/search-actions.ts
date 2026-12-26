@@ -3,7 +3,6 @@
 import { getSerialBySlug } from "@/data/serials/queries";
 import { getChapterCutoff } from "@/data/chapters/queries";
 import { searchPagesByNameAtIdx, resolvePageTitlesAtIdx } from "@/data/pages/queries";
-import type { MatchedPageTitle } from "@/types";
 
 export interface PageSearchResult {
   /** DB primary key. */
@@ -12,8 +11,11 @@ export interface PageSearchResult {
   name: string;
   /** URL slug for navigation to /{serial}/{slug}. */
   slug: string;
-  /** The other title that matched the query; absent when `name` itself matched. */
-  matchedTitle?: MatchedPageTitle;
+  /**
+   * Former title, or title of a page merged into this one, that matched the
+   * query. Absent when `name` itself matched.
+   */
+  previousTitle?: string;
 }
 
 /**
@@ -50,12 +52,12 @@ export async function searchPages(
   return rawPages.map((p) => {
     // Fall back to pages.name for pages without any pageTitles entry yet.
     const name = titleByPageId.get(p.id) ?? p.name;
-    const nameMatched = p.matchedTitles.some((t) => t.title === name);
+    const nameMatched = p.matchedTitles.includes(name);
     return {
       id: p.id,
       name,
       slug: p.slug,
-      matchedTitle: nameMatched ? undefined : p.matchedTitles[0],
+      previousTitle: nameMatched ? undefined : p.matchedTitles[0],
     };
   });
 }
