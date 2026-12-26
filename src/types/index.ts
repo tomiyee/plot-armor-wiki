@@ -181,6 +181,18 @@ export type PageTitleEntry = {
   title: string;
 };
 
+/** A page's redirect revision for the admin "Same as…" panel. */
+export type PageRedirectEntry = {
+  /** Chapter from which this revision applies. */
+  chapterId: number;
+  /** "VolumeName - ChapterName" label shown beside the entry. */
+  chapterLabel: string;
+  /** Surviving page, or null when this revision ends an earlier redirect. */
+  targetPageId: number | null;
+  /** Surviving page's title at the reader's cutoff; null when `targetPageId` is null. */
+  targetTitle: string | null;
+};
+
 /** Title entries for a page up to a reading position, paired with the resolved display title. */
 export type PageTitlesAtIdx = {
   /** All title entries at or before the reader's cutoff, ordered by chapter idx ascending. */

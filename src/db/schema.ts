@@ -201,6 +201,28 @@ export const pageRelationships = pgTable(
   ],
 );
 
+/**
+ * Chapter-versioned "same subject" redirects between two pages, for identity
+ * reveals. The row with the highest `chapters.idx` ≤ cutoff per `page_id` wins;
+ * a null target ends an earlier redirect (fake or reversed reveals).
+ *
+ * Distinct from alternate names of a single page, which belong in `page_titles`.
+ */
+export const pageRedirects = pgTable(
+  "page_redirects",
+  {
+    pageId: integer("page_id")
+      .notNull()
+      .references(() => pages.id),
+    chapterId: integer("chapter_id")
+      .notNull()
+      .references(() => chapters.id),
+    /** Surviving page. Null means the page stands on its own again from this chapter. */
+    targetPageId: integer("target_page_id").references(() => pages.id),
+  },
+  (t) => [primaryKey({ columns: [t.pageId, t.chapterId] })],
+);
+
 export const chapterSynopses = pgTable("chapter_synopses", {
   chapterId: integer("chapter_id")
     .primaryKey()

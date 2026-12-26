@@ -10,10 +10,12 @@ import {
 } from "@/data/chapters/queries";
 import {
   fetchLivePageAtSlug,
+  fetchPageById,
   fetchSerialPagesAtIdx,
   fetchPageContentAtIdx,
   fetchPageInfoboxAtIdx,
   resolvePageTitlesAtIdx,
+  resolvePageRedirectsAtIdx,
 } from "@/data/pages/queries";
 
 export interface WikiLinkPreviewData {
@@ -38,7 +40,8 @@ export interface WikiLinkPreviewData {
 /**
  * Fetches a compact preview of a wiki page for use in hover cards.
  * Respects the user's chapter cutoff cookie - hidden pages return `hidden: true`
- * so the UI can display a spoiler-safe placeholder instead.
+ * so the UI can display a spoiler-safe placeholder instead. A page that
+ * redirects at the cutoff previews the surviving page, matching where the link goes.
  *
  * Returns `null` when the serial/page cannot be resolved (e.g. a wiki link
  * that points to a page that doesn't exist yet).
@@ -57,23 +60,19 @@ export async function getWikiLinkPreview(
   const { cutoffIdx } = await getChapterCutoff(serial.id);
 
   // Deleted pages return null so wiki links pointing to them render as plain text.
-  const page = await fetchLivePageAtSlug(serial.id, pageSlug);
-  if (!page) return null;
+  const linkedPage = await fetchLivePageAtSlug(serial.id, pageSlug);
+  if (!linkedPage) return null;
 
   // Resolve intro chapter name (introChapterId is null for the home page).
-  const introChapterRow = page.introChapterId
-    ? await fetchChapterById(page.introChapterId)
-    : null;
-
-  const introChapterName = introChapterRow
-    ? `${serial.chapterType} ${introChapterRow.displayName}`
+  const linkedIntroChapter = linkedPage.introChapterId
+    ? await fetchChapterById(linkedPage.introChapterId)
     : null;
 
   // Withhold the title too: it can be a spoiler in itself.
-  if (introChapterRow && introChapterRow.idx > cutoffIdx) {
+  if (linkedIntroChapter && linkedIntroChapter.idx > cutoffIdx) {
     return {
       pageName: null,
-      introChapterName,
+      introChapterName: `${serial.chapterType} ${linkedIntroChapter.displayName}`,
       hidden: true,
       bodyContent: "",
       floaterImageUrl: null,
@@ -81,6 +80,21 @@ export async function getWikiLinkPreview(
       pageTitles: {},
     };
   }
+
+  const redirects = await resolvePageRedirectsAtIdx(serial.id, cutoffIdx);
+  const survivingId = redirects.get(linkedPage.id);
+  const survivingPage =
+    survivingId !== undefined ? await fetchPageById(survivingId) : undefined;
+  const page = survivingPage ?? linkedPage;
+
+  const introChapterRow = !survivingPage
+    ? linkedIntroChapter
+    : survivingPage.introChapterId
+      ? await fetchChapterById(survivingPage.introChapterId)
+      : null;
+  const introChapterName = introChapterRow
+    ? `${serial.chapterType} ${introChapterRow.displayName}`
+    : null;
 
   // Only pages visible at the cutoff, so hidden titles never reach the browser.
   const visiblePages = await fetchSerialPagesAtIdx(serial.id, cutoffIdx);

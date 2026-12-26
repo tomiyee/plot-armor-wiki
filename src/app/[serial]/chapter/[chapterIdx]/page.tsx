@@ -9,6 +9,7 @@ import {
 } from "@/data/chapters/queries";
 import {
   resolvePageTitlesAtIdx,
+  resolvePageRedirectsAtIdx,
   fetchSerialPagesAtIdx,
   fetchPagesIntroducedInChapter,
 } from "@/data/pages/queries";
@@ -70,7 +71,7 @@ export default async function ChapterPage(props: ChapterPageProps) {
   const spoilered = chapter.idx > cutoffIdx;
 
   let synopsisContent = "";
-  let wikiPages: { name: string; slug: string }[] = [];
+  let wikiPages: { name: string; slug: string; isRedirected: boolean }[] = [];
   let groupedIntroductions: {
     categoryName: string;
     pages: { id: number; name: string; slug: string }[];
@@ -94,16 +95,23 @@ export default async function ChapterPage(props: ChapterPageProps) {
     const [
       synopsis,
       rawWikiPages,
-      introducedPages,
+      allIntroducedPages,
       mySuggestion,
       pendingSuggestions,
+      redirectsAtChapter,
+      redirectsAtCutoff,
     ] = await Promise.all([
       fetchChapterSynopsis(chapter.id),
       fetchSerialPagesAtIdx(serial.id, chapter.idx),
       fetchPagesIntroducedInChapter(serial.id, chapter.id),
       getMySynopsisSuggestion(chapter.id),
       getPendingSynopsisSuggestions(chapter.id),
+      resolvePageRedirectsAtIdx(serial.id, chapter.idx),
+      resolvePageRedirectsAtIdx(serial.id, cutoffIdx),
     ]);
+    const introducedPages = allIntroducedPages.filter(
+      (p) => !redirectsAtCutoff.has(p.id),
+    );
 
     synopsisContent = synopsis ?? "";
 
@@ -115,6 +123,7 @@ export default async function ChapterPage(props: ChapterPageProps) {
     wikiPages = rawWikiPages.map((p) => ({
       name: wikiTitleByPageId.get(p.id) ?? p.name,
       slug: p.slug,
+      isRedirected: redirectsAtChapter.has(p.id),
     }));
 
     if (introducedPages.length > 0) {

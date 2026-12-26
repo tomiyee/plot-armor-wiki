@@ -1,9 +1,11 @@
+import { cache } from "react";
 import { db } from "@/db/index";
 import {
   chapters,
   pages,
   pageTitles,
   pageRelationships,
+  pageRedirects,
   pageContentRevisions,
   pageInfoboxContentRevisions,
   volumes,
@@ -13,6 +15,7 @@ import {
   asc,
   desc,
   eq,
+  exists,
   ilike,
   inArray,
   isNotNull,
@@ -21,6 +24,11 @@ import {
   max,
   or,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import {
+  activeRedirectsAtIdx,
+  followRedirectChains,
+} from "@/lib/page-redirects";
 import type {
   PageStub,
   SerialPageStub,
@@ -31,6 +39,7 @@ import type {
   PageInfoboxAtIdx,
   ChildPageStub,
   PageTitleEntry,
+  PageRedirectEntry,
   PageTitlesAtIdx,
 } from "@/types";
 
@@ -80,16 +89,101 @@ export async function resolvePageTitlesAtIdx(
 }
 
 /**
+ * Maps each page that redirects at `cutoffIdx` to the page readers should see
+ * instead, with chains (A → B → C) already followed. Pages that don't redirect
+ * are absent.
+ *
+ * Only redirects at or before the cutoff are considered, so a future reveal
+ * never influences the result. A redirect whose target is deleted or not yet
+ * introduced is ignored, leaving its page readable in its own right.
+ *
+ * Wrapped in `React.cache()` because the serial layout and the nested page
+ * both need it within one request.
+ *
+ * @example
+ * const redirects = await resolvePageRedirectsAtIdx(serial.id, cutoffIdx);
+ * const survivingId = redirects.get(page.id) ?? page.id;
+ */
+export const resolvePageRedirectsAtIdx = cache(
+  async function resolvePageRedirectsAtIdx(
+    serialId: number,
+    cutoffIdx: number,
+  ): Promise<Map<number, number>> {
+    const rows = await db
+      .select({
+        pageId: pageRedirects.pageId,
+        targetPageId: pageRedirects.targetPageId,
+        chapterIdx: chapters.idx,
+      })
+      .from(pageRedirects)
+      .innerJoin(pages, eq(pageRedirects.pageId, pages.id))
+      .innerJoin(chapters, eq(pageRedirects.chapterId, chapters.id))
+      .where(and(eq(pages.serialId, serialId), lte(chapters.idx, cutoffIdx)));
+
+    const active = activeRedirectsAtIdx(rows, cutoffIdx);
+    if (active.size === 0) return active;
+
+    const availableTargets = await db
+      .select({ id: pages.id })
+      .from(pages)
+      .leftJoin(chapters, eq(pages.introChapterId, chapters.id))
+      .where(
+        and(
+          inArray(pages.id, [...active.values()]),
+          isNull(pages.deletedAt),
+          or(isNull(pages.introChapterId), lte(chapters.idx, cutoffIdx)),
+        ),
+      );
+    const availableIds = new Set(availableTargets.map((p) => p.id));
+
+    return followRedirectChains(
+      new Map([...active].filter(([, target]) => availableIds.has(target))),
+    );
+  },
+);
+
+/**
+ * Returns a page's own redirect rows up to `cutoffIdx`, ordered by chapter idx,
+ * for the admin "Same as…" panel. Target titles are not resolved here.
+ */
+export async function fetchPageRedirectEntriesAtIdx(
+  pageId: number,
+  cutoffIdx: number,
+): Promise<Omit<PageRedirectEntry, "targetTitle">[]> {
+  const rows = await db
+    .select({
+      chapterId: pageRedirects.chapterId,
+      targetPageId: pageRedirects.targetPageId,
+      chapterDisplayName: chapters.displayName,
+      volumeName: volumes.displayName,
+    })
+    .from(pageRedirects)
+    .innerJoin(chapters, eq(pageRedirects.chapterId, chapters.id))
+    .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
+    .where(and(eq(pageRedirects.pageId, pageId), lte(chapters.idx, cutoffIdx)))
+    .orderBy(asc(chapters.idx));
+
+  return rows.map((r) => ({
+    chapterId: r.chapterId,
+    chapterLabel: `${r.volumeName} - ${r.chapterDisplayName}`,
+    targetPageId: r.targetPageId,
+  }));
+}
+
+/**
  * Returns the set of page IDs (from `pageIds`) that have at least one active
  * child relationship at `cutoffIdx` — i.e. pages that should render a folder
  * icon rather than a document icon in the sub-pages list.
  *
  * Uses the max-idx pattern: the latest `pageRelationships` revision per
  * (parent, child) pair at or before `cutoffIdx` must have `isActive = true`.
+ *
+ * Children in `redirectedIds` don't count, since sub-page lists leave them out.
  */
 export async function resolveHasChildrenSet(
   pageIds: number[],
   cutoffIdx: number,
+  redirectedIds: ReadonlySet<number> = new Set(),
 ): Promise<Set<number>> {
   if (pageIds.length === 0) return new Set();
 
@@ -111,7 +205,10 @@ export async function resolveHasChildrenSet(
     .as("grandchild_rel_max_idx_sq");
 
   const rows = await db
-    .select({ parentPageId: pageRelationships.parentPageId })
+    .select({
+      parentPageId: pageRelationships.parentPageId,
+      childPageId: pageRelationships.childPageId,
+    })
     .from(pageRelationships)
     .innerJoin(chapters, eq(pageRelationships.chapterId, chapters.id))
     .innerJoin(
@@ -129,7 +226,11 @@ export async function resolveHasChildrenSet(
       ),
     );
 
-  return new Set(rows.map((r) => r.parentPageId));
+  return new Set(
+    rows
+      .filter((r) => !redirectedIds.has(r.childPageId))
+      .map((r) => r.parentPageId),
+  );
 }
 
 /**
@@ -238,16 +339,21 @@ export function childRelMaxIdxSq(parentPageId: number, cutoffIdx: number) {
  *
  * Does NOT resolve chapter-versioned titles — call `resolvePageTitlesAtIdx`
  * on the returned IDs and fall back to `name` when no title row exists.
+ *
+ * Includes pages that redirect at the cutoff, because the result also supplies
+ * wiki-link display titles. Callers that list pages or offer them in a picker
+ * must drop those using `resolvePageRedirectsAtIdx`.
  */
 export async function fetchSerialPagesAtIdx(
   serialId: number,
   cutoffIdx: number,
-): Promise<(PageStub & { introIdx: number | null })[]> {
+): Promise<(PageStub & { introIdx: number | null; isHomePage: boolean })[]> {
   return db
     .select({
       id: pages.id,
       name: pages.name,
       slug: pages.slug,
+      isHomePage: pages.isHomePage,
       introIdx: chapters.idx,
     })
     .from(pages)
@@ -327,6 +433,18 @@ export async function fetchPageAtSlug(
     .select()
     .from(pages)
     .where(and(eq(pages.serialId, serialId), eq(pages.slug, slug)))
+    .limit(1);
+  return row;
+}
+
+/** Fetches a wiki page by primary key. Applies no spoiler or deletion filter. */
+export async function fetchPageById(
+  pageId: number,
+): Promise<WikiPageRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(pages)
+    .where(eq(pages.id, pageId))
     .limit(1);
   return row;
 }
@@ -431,7 +549,7 @@ export async function fetchPageInfoboxAtIdx(
  *
  * Uses the max-idx pattern: the latest relationship revision per child at or
  * before `cutoffIdx` must be `isActive = true` to appear in the result.
- * Soft-deleted child pages are always excluded.
+ * Soft-deleted child pages, and those that redirect at the cutoff, are excluded.
  */
 export async function fetchPageChildPagesAtIdx(
   parentPageId: number,
@@ -444,6 +562,7 @@ export async function fetchPageChildPagesAtIdx(
       id: pages.id,
       name: pages.name,
       slug: pages.slug,
+      serialId: pages.serialId,
       isActive: pageRelationships.isActive,
     })
     .from(pageRelationships)
@@ -463,13 +582,22 @@ export async function fetchPageChildPagesAtIdx(
       ),
     );
 
-  const activeChildPages = childPagesRaw.filter((r) => r.isActive);
+  if (childPagesRaw.length === 0) return [];
+
+  const redirects = await resolvePageRedirectsAtIdx(
+    childPagesRaw[0].serialId,
+    cutoffIdx,
+  );
+  const redirectedIds = new Set(redirects.keys());
+  const activeChildPages = childPagesRaw.filter(
+    (r) => r.isActive && !redirectedIds.has(r.id),
+  );
   if (activeChildPages.length === 0) return [];
 
   const childPageIds = activeChildPages.map((r) => r.id);
   const [childTitleMap, hasChildrenSet] = await Promise.all([
     resolvePageTitlesAtIdx(childPageIds, cutoffIdx),
-    resolveHasChildrenSet(childPageIds, cutoffIdx),
+    resolveHasChildrenSet(childPageIds, cutoffIdx, redirectedIds),
   ]);
 
   return activeChildPages
@@ -564,26 +692,49 @@ export async function fetchPageTitleEntriesAtIdx(
 export const SEARCH_RESULT_LIMIT = 20;
 
 /**
- * Returns up to 20 visible, non-home pages whose canonical name matches `query`
- * (case-insensitive substring) at `cutoffIdx`. Returns an empty array when `query`
- * is blank so callers can skip the network round-trip entirely.
+ * Returns up to 20 visible, non-home pages whose canonical name, or any title
+ * revealed by `cutoffIdx`, matches `query` (case-insensitive substring). Returns
+ * an empty array when `query` is blank so callers can skip the network round-trip.
+ *
+ * A match on a page that redirects at the cutoff yields the surviving page, once,
+ * so a merged subject is found by either name.
  *
  * Spoiler rule: pages with an intro chapter index beyond `cutoffIdx` are excluded
  * (same filter as `fetchSearchablePagesAtIdx`).
  *
  * Does NOT resolve chapter-versioned titles — call `resolvePageTitlesAtIdx` on the
  * returned IDs and fall back to `name` when no title row exists.
+ *
+ * `matchedTitles` lists the revealed titles that matched: the page's own first,
+ * then those of pages redirecting to it, each newest first. A match on the
+ * canonical `name` alone is not listed, because that name may never have been
+ * revealed as a title and so must not be shown to the reader.
  */
 export async function searchPagesByNameAtIdx(
   serialId: number,
   cutoffIdx: number,
   query: string,
-): Promise<PageStub[]> {
+): Promise<(PageStub & { matchedTitles: string[] })[]> {
   const trimmed = query.trim();
   if (!trimmed) return [];
 
-  return db
-    .select({ id: pages.id, name: pages.name, slug: pages.slug })
+  const pattern = `%${trimmed}%`;
+  const titleChapters = alias(chapters, "title_chapters");
+  const matchingTitles = db
+    .select({ pageId: pageTitles.pageId })
+    .from(pageTitles)
+    .innerJoin(titleChapters, eq(pageTitles.chapterId, titleChapters.id))
+    .where(
+      and(
+        eq(pageTitles.pageId, pages.id),
+        lte(titleChapters.idx, cutoffIdx),
+        ilike(pageTitles.title, pattern),
+      ),
+    );
+
+  // The limit applies after redirects are merged, or duplicates would use it up.
+  const matches = await db
+    .select({ id: pages.id })
     .from(pages)
     .leftJoin(chapters, eq(pages.introChapterId, chapters.id))
     .where(
@@ -592,11 +743,51 @@ export async function searchPagesByNameAtIdx(
         eq(pages.isHomePage, false),
         isNull(pages.deletedAt),
         or(isNull(pages.introChapterId), lte(chapters.idx, cutoffIdx)),
-        ilike(pages.name, `%${trimmed}%`),
+        or(ilike(pages.name, pattern), exists(matchingTitles)),
       ),
-    )
-    .orderBy(asc(pages.name))
-    .limit(SEARCH_RESULT_LIMIT);
+    );
+  if (matches.length === 0) return [];
+
+  const redirects = await resolvePageRedirectsAtIdx(serialId, cutoffIdx);
+  const survivingIds = new Set(
+    matches.map((p) => redirects.get(p.id) ?? p.id),
+  );
+
+  const [results, titleRows] = await Promise.all([
+    db
+      .select({ id: pages.id, name: pages.name, slug: pages.slug })
+      .from(pages)
+      .where(inArray(pages.id, [...survivingIds]))
+      .orderBy(asc(pages.name))
+      .limit(SEARCH_RESULT_LIMIT),
+    db
+      .select({ pageId: pageTitles.pageId, title: pageTitles.title })
+      .from(pageTitles)
+      .innerJoin(chapters, eq(pageTitles.chapterId, chapters.id))
+      .where(
+        and(
+          inArray(
+            pageTitles.pageId,
+            matches.map((p) => p.id),
+          ),
+          lte(chapters.idx, cutoffIdx),
+          ilike(pageTitles.title, pattern),
+        ),
+      )
+      .orderBy(desc(chapters.idx)),
+  ]);
+
+  return results.map((page) => ({
+    ...page,
+    matchedTitles: [
+      ...titleRows
+        .filter((t) => t.pageId === page.id)
+        .map((t) => t.title),
+      ...titleRows
+        .filter((t) => redirects.get(t.pageId) === page.id)
+        .map((t) => t.title),
+    ],
+  }));
 }
 
 /**

@@ -10,6 +10,7 @@ import { isAuthenticated, isSerialAdmin } from "@/lib/auth-guard";
 import { NewPageForm } from "./NewPageForm";
 import { getSerialBySlug } from "@/data/serials/queries";
 import { getChapterCutoff } from "@/data/chapters/queries";
+import { resolvePageRedirectsAtIdx } from "@/data/pages/queries";
 import { getNewPageFormData } from "./queries";
 
 interface NewPagePageProps {
@@ -109,7 +110,9 @@ export default async function NewPagePage(props: NewPagePageProps) {
 
   // Annotate future pages with their intro chapter label so the similarity warning
   // can display "A page introduced in chapter X" without spoiling the name.
-  const allExistingPages = existingPages.map((p) => {
+  const redirects = await resolvePageRedirectsAtIdx(serial.id, cutoffIdx);
+  const allExistingPages = existingPages.map((page) => {
+    const p = { ...page, isRedirected: redirects.has(page.id) };
     if (
       p.introChapterId !== null &&
       (chapterIdxById.get(p.introChapterId) ?? Infinity) > cutoffIdx

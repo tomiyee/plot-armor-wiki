@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useState,
   useTransition,
   type ReactNode,
@@ -19,6 +20,7 @@ import {
   updatePageIntroChapter,
   addPageTitle,
   deletePageTitle,
+  savePageRedirects,
   addPageRelationship,
   removePageRelationship,
 } from "./actions";
@@ -29,6 +31,7 @@ import { Banner } from "@/components/ui/Banner";
 import { WritingAsOfBanner } from "./WritingAsOfBanner";
 import { PageReadView } from "./PageReadView";
 import { PageTitlesPanel } from "./PageTitlesPanel";
+import { PageRedirectsPanel } from "./PageRedirectsPanel";
 import { PageContentEditor } from "./PageContentEditor";
 import { PageInfoboxPanel } from "./PageInfoboxPanel";
 import {
@@ -37,7 +40,17 @@ import {
 } from "./PageRelationshipsPanel";
 import { SuggestionReviewPanel } from "./SuggestionReviewPanel";
 import type { ChapterData, PageTitleEntry, ChapterGroupOption } from "./types";
-import type { SuggestionStatus } from "@/types";
+import type { PageRedirectEntry, SuggestionStatus } from "@/types";
+
+type SerialPageOption = {
+  id: number;
+  slug: string;
+  title: string;
+  isHomePage: boolean;
+};
+
+// Stable reference: an inline default would change every render and re-create callbacks.
+const NO_REDIRECTS: PageRedirectEntry[] = [];
 
 interface PageEditorProps {
   /** Slug of the serial this page belongs to. */
@@ -51,6 +64,11 @@ interface PageEditorProps {
    * Used to render the Titles panel in edit mode.
    */
   pageTitleEntries: PageTitleEntry[];
+  /**
+   * This page's redirect revisions up to the reader's cutoff, ordered by chapter
+   * idx ascending. Only populated for admins; omitted on the home page.
+   */
+  pageRedirectEntries?: PageRedirectEntry[];
   /** The page's merged body content at the reader's current cutoff. */
   content: string;
   /** Chapter idx the body content was last updated at, or null if never saved. */
@@ -73,8 +91,14 @@ interface PageEditorProps {
    */
   readingChapterId: number | null;
   /** Wiki pages visible to the reader at their chapter cutoff, used to power
-   * the `[[slug]]` autocomplete in edit mode. */
-  wikiPages: { name: string; slug: string; introIdx?: number | null }[];
+   * the `[[slug]]` autocomplete in edit mode. `isRedirected` pages label
+   * existing links but are not offered. */
+  wikiPages: {
+    name: string;
+    slug: string;
+    introIdx?: number | null;
+    isRedirected?: boolean;
+  }[];
   /** slug → chapter-versioned title map for resolving `[[slug]]` display text. */
   pageTitles?: Record<string, string>;
   /**
@@ -111,10 +135,11 @@ interface PageEditorProps {
   parentPages: ParentPageEntry[];
   /**
    * All pages in the serial (excluding the current page) used to populate the
-   * "Add parent" dropdown in the Relationships edit panel. Titles are resolved
-   * at the reader's chapter cutoff so the dropdown reflects temporal renames.
+   * "Add parent" and "Same as…" dropdowns. Titles are resolved at the reader's
+   * chapter cutoff so the dropdowns reflect temporal renames. Excludes pages
+   * that redirect at the cutoff.
    */
-  allSerialPages: { id: number; title: string }[];
+  allSerialPages: SerialPageOption[];
   /**
    * When true, hides the Titles and Relationships panels in edit mode. The home
    * page has a fixed name/slug (cannot be renamed) and is the DAG root (no
@@ -220,6 +245,7 @@ export function PageEditor(props: PageEditorProps) {
     pageSlug,
     pageId,
     pageTitleEntries,
+    pageRedirectEntries = NO_REDIRECTS,
     content,
     contentLastUpdatedChapterIdx,
     infoboxContent,
@@ -285,9 +311,22 @@ export function PageEditor(props: PageEditorProps) {
   const [draftTitleEntries, setDraftTitleEntries] =
     useState<PageTitleEntry[]>(pageTitleEntries);
 
-  const [currentAllSerialPages, setCurrentAllSerialPages] = useState<
-    { id: number; title: string }[]
-  >(allSerialPages);
+  // Staged redirect revisions; diffed against pageRedirectEntries on save.
+  const [draftRedirectEntries, setDraftRedirectEntries] =
+    useState<PageRedirectEntry[]>(pageRedirectEntries);
+
+  const [currentAllSerialPages, setCurrentAllSerialPages] =
+    useState<SerialPageOption[]>(allSerialPages);
+
+  // `isRedirected` arrives resolved at the reader's cutoff. When writing as of an
+  // earlier chapter, a page that hadn't redirected yet must be linkable again.
+  const editorWikiPages = useMemo(() => {
+    const listedSlugs = new Set(currentAllSerialPages.map((p) => p.slug));
+    return wikiPages.map((p) => ({
+      ...p,
+      isRedirected: p.isRedirected && !listedSlugs.has(p.slug),
+    }));
+  }, [wikiPages, currentAllSerialPages]);
 
   const [draftFloaterImageUrl, setDraftFloaterImageUrl] = useState<string>(
     floaterImageUrl ?? "",
@@ -334,6 +373,19 @@ export function PageEditor(props: PageEditorProps) {
     .filter((e) => !draftTitleMap.has(e.chapterId))
     .map((e) => e.chapterId);
 
+  const savedRedirectMap = new Map(
+    pageRedirectEntries.map((e) => [e.chapterId, e.targetPageId]),
+  );
+  const draftRedirectChapterIds = new Set(
+    draftRedirectEntries.map((e) => e.chapterId),
+  );
+  const redirectUpserts = draftRedirectEntries.filter(
+    (e) => savedRedirectMap.get(e.chapterId) !== e.targetPageId,
+  );
+  const redirectRemoves = pageRedirectEntries
+    .filter((e) => !draftRedirectChapterIds.has(e.chapterId))
+    .map((e) => e.chapterId);
+
   const savedParentIds = new Set(currentParentPages.map((p) => p.id));
   const draftParentIds = new Set(draftParentPages.map((p) => p.id));
   const parentAdds = draftParentPages
@@ -353,6 +405,8 @@ export function PageEditor(props: PageEditorProps) {
     introChanged ||
     titleAdds.length > 0 ||
     titleDeletes.length > 0 ||
+    redirectUpserts.length > 0 ||
+    redirectRemoves.length > 0 ||
     parentAdds.length > 0 ||
     parentRemoves.length > 0;
 
@@ -382,6 +436,7 @@ export function PageEditor(props: PageEditorProps) {
     setCurrentParentPages(parentPages);
     setDraftParentPages(parentPages);
     setDraftTitleEntries(pageTitleEntries);
+    setDraftRedirectEntries(pageRedirectEntries);
     setCurrentAllSerialPages(allSerialPages);
     setSelectedChapterId(readingChapterId ?? headChapterId);
     setDraftIntroChapterId(introChapterId);
@@ -393,6 +448,7 @@ export function PageEditor(props: PageEditorProps) {
     floaterImageUrl,
     parentPages,
     pageTitleEntries,
+    pageRedirectEntries,
     allSerialPages,
     readingChapterId,
     headChapterId,
@@ -414,6 +470,16 @@ export function PageEditor(props: PageEditorProps) {
         }
         for (const chapterId of titleDeletes) {
           const res = await deletePageTitle(serialSlug, pageSlug, chapterId);
+          if (res.error) throw new Error(res.error);
+        }
+        if (redirectUpserts.length > 0 || redirectRemoves.length > 0) {
+          const res = await savePageRedirects(serialSlug, pageSlug, {
+            upserts: redirectUpserts.map(({ chapterId, targetPageId }) => ({
+              chapterId,
+              targetPageId,
+            })),
+            removedChapterIds: redirectRemoves,
+          });
           if (res.error) throw new Error(res.error);
         }
         if (selectedChapterId !== null) {
@@ -463,6 +529,8 @@ export function PageEditor(props: PageEditorProps) {
     draftIntroChapterId,
     titleAdds,
     titleDeletes,
+    redirectUpserts,
+    redirectRemoves,
     parentAdds,
     parentRemoves,
     draftParentPages,
@@ -472,21 +540,49 @@ export function PageEditor(props: PageEditorProps) {
     return registerHandlers({ onSave: handleSave, onDiscard: handleDiscard });
   }, [registerHandlers, handleSave, handleDiscard]);
 
-  function stageTitleAdd(chapterId: number, title: string) {
+  function idxOf(chapterId: number): number {
+    return allChapters.find((c) => c.id === chapterId)?.idx ?? 0;
+  }
+
+  function chapterLabelOf(chapterId: number): string {
     const ch = allChapters.find((c) => c.id === chapterId);
-    const chapterLabel = ch ? `${ch.volumeName} - ${ch.displayName}` : "";
-    const idxOf = (id: number) =>
-      allChapters.find((c) => c.id === id)?.idx ?? 0;
+    return ch ? `${ch.volumeName} - ${ch.displayName}` : "";
+  }
+
+  function stageTitleAdd(chapterId: number, title: string) {
     setDraftTitleEntries((prev) =>
       [
         ...prev.filter((e) => e.chapterId !== chapterId),
-        { chapterId, chapterLabel, title },
+        { chapterId, chapterLabel: chapterLabelOf(chapterId), title },
       ].sort((x, y) => idxOf(x.chapterId) - idxOf(y.chapterId)),
     );
   }
 
   function stageTitleDelete(chapterId: number) {
     setDraftTitleEntries((prev) => prev.filter((e) => e.chapterId !== chapterId));
+  }
+
+  /** Stages a redirect at the "Writing as of" chapter; null ends the current one. */
+  function stageRedirect(targetPageId: number | null) {
+    if (selectedChapterId === null) return;
+    const target = currentAllSerialPages.find((p) => p.id === targetPageId);
+    setDraftRedirectEntries((prev) =>
+      [
+        ...prev.filter((e) => e.chapterId !== selectedChapterId),
+        {
+          chapterId: selectedChapterId,
+          chapterLabel: chapterLabelOf(selectedChapterId),
+          targetPageId,
+          targetTitle: target?.title ?? null,
+        },
+      ].sort((x, y) => idxOf(x.chapterId) - idxOf(y.chapterId)),
+    );
+  }
+
+  function stageRedirectRemove(chapterId: number) {
+    setDraftRedirectEntries((prev) =>
+      prev.filter((e) => e.chapterId !== chapterId),
+    );
   }
 
   function stageParentAdd(parentId: number) {
@@ -814,6 +910,30 @@ export function PageEditor(props: PageEditorProps) {
         />
       )}
 
+      {!isHomePage && (
+        <PageRedirectsPanel
+          entries={draftRedirectEntries}
+          unsavedChapterIds={new Set(redirectUpserts.map((r) => r.chapterId))}
+          targetOptions={currentAllSerialPages.filter(
+            (p) => p.id !== pageId && !p.isHomePage,
+          )}
+          chapterLabel={
+            allChapters.find((c) => c.id === selectedChapterId)?.displayName ??
+            null
+          }
+          canEndRedirect={
+            draftRedirectEntries.findLast(
+              (e) =>
+                selectedChapterIdx !== null &&
+                idxOf(e.chapterId) < selectedChapterIdx,
+            )?.targetPageId != null
+          }
+          onSet={stageRedirect}
+          onRemove={stageRedirectRemove}
+          isPending={isPending}
+        />
+      )}
+
       <PageContentEditor
         label="Body"
         isBody
@@ -823,7 +943,7 @@ export function PageEditor(props: PageEditorProps) {
         selectedChapterIdx={selectedChapterIdx}
         onChange={setDraftContent}
         serialSlug={serialSlug}
-        wikiPages={wikiPages}
+        wikiPages={editorWikiPages}
         wikiChapters={wikiChapters}
         chapterType={chapterType}
         previousRevisionContent={previousContent}
@@ -847,14 +967,18 @@ export function PageEditor(props: PageEditorProps) {
         allChapters={allChapters}
         nextRevisionChapterIdx={nextInfoboxRevisionChapterIdx}
         serialSlug={serialSlug}
-        wikiPages={wikiPages}
+        wikiPages={editorWikiPages}
         wikiChapters={wikiChapters}
         chapterType={chapterType}
       />
 
       {!isHomePage && (
         <Box className="border-t pt-4">
-          <DeletePageButton serialSlug={serialSlug} pageSlug={pageSlug} wikiPages={wikiPages} />
+          <DeletePageButton
+            serialSlug={serialSlug}
+            pageSlug={pageSlug}
+            wikiPages={editorWikiPages}
+          />
         </Box>
       )}
 

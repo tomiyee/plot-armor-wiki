@@ -3,6 +3,7 @@ import { getSerialBySlug, fetchSerialAuthors, fetchSerialAdmins } from "@/data/s
 import { getChapterCutoff, getSerialVolumesAndChapters } from "@/data/chapters/queries";
 import {
   resolvePageTitlesAtIdx,
+  resolvePageRedirectsAtIdx,
   fetchSerialPagesAtIdx,
   fetchSerialHomePage,
   fetchDeletedPages,
@@ -94,7 +95,10 @@ export default async function SerialPage(props: SerialPageProps) {
 
   // Wiki pages visible at the reader's cutoff. Pages with null introChapterId
   // (the home page) are always included since they predate any chapters.
-  const rawWikiPages = await fetchSerialPagesAtIdx(serial.id, cutoffIdx);
+  const [rawWikiPages, redirects] = await Promise.all([
+    fetchSerialPagesAtIdx(serial.id, cutoffIdx),
+    resolvePageRedirectsAtIdx(serial.id, cutoffIdx),
+  ]);
 
   // Resolve chapter-versioned titles for all wiki pages at the reader's cutoff.
   const wikiTitleByPageId = await resolvePageTitlesAtIdx(
@@ -110,6 +114,7 @@ export default async function SerialPage(props: SerialPageProps) {
     name: wikiTitleByPageId.get(p.id) ?? p.name,
     slug: p.slug,
     introIdx: p.introIdx,
+    isRedirected: redirects.has(p.id),
   }));
 
   // ── Home page content ─────────────────────────────────────────────────────

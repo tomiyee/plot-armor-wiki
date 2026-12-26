@@ -8,21 +8,25 @@ import {
   pageContentRevisions,
   pageInfoboxContentRevisions,
   pageRelationships,
+  pageRedirects,
+  serials,
   pageTitles,
   chapterSynopses,
 } from "@/db/schema";
-import { and, asc, desc, eq, gt, lt, max, min, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lt, max, min, ne, or, sql } from "drizzle-orm";
 import {
   requireChaptersInSerial,
   requireSerialAdminBySlug,
   requireSerialAdminByPageId,
 } from "@/lib/auth-guard";
 import { applyPageContentRevision, applyPageInfoboxRevision } from "./revisionHelpers";
+import { hasRedirectCycle } from "@/lib/page-redirects";
 import { getSerialBySlug } from "@/data/serials/queries";
 import { getChapterIdxById } from "@/data/chapters/queries";
 import { fetchSerialIdByPageId } from "@/data/suggestions/queries";
 import {
   resolvePageTitlesAtIdx,
+  resolvePageRedirectsAtIdx,
   fetchActiveParentPagesAtIdx,
   fetchSerialPagesAtIdx,
   pageContentMaxIdxSq as buildPageContentMaxIdxSq,
@@ -345,6 +349,127 @@ export async function deletePageTitle(
     );
 
   return {};
+}
+
+/**
+ * Adds, replaces and removes a page's redirect revisions in one transaction.
+ *
+ * Batched rather than one action per row because removing a revision can create
+ * a cycle just as adding one can (it may expose an older redirect), so only the
+ * final state is meaningful to validate. Locks the serial row so two admins
+ * can't each save half of a cycle.
+ *
+ * @example
+ * // Stranger is Aldric from chapter 42; the revision at chapter 50 is dropped.
+ * await savePageRedirects('my-serial', 'stranger', {
+ *   upserts: [{ chapterId: 42, targetPageId: aldricId }],
+ *   removedChapterIds: [50],
+ * });
+ */
+export async function savePageRedirects(
+  serialSlug: string,
+  pageSlug: string,
+  changes: {
+    /** Revisions to write. A null target ends an earlier redirect. */
+    upserts: { chapterId: number; targetPageId: number | null }[];
+    /** Chapters whose revision is deleted. */
+    removedChapterIds: number[];
+  },
+): Promise<{ error?: string }> {
+  await requireSerialAdminBySlug(serialSlug);
+  const { serialId, pageId } = await resolvePageIds(serialSlug, pageSlug);
+  const { upserts, removedChapterIds } = changes;
+
+  return db.transaction(async (tx) => {
+    await tx
+      .select({ id: serials.id })
+      .from(serials)
+      .where(eq(serials.id, serialId))
+      .for("update");
+
+    const [serialPages, serialChapters, existingRows] = await Promise.all([
+      tx
+        .select({
+          id: pages.id,
+          isHomePage: pages.isHomePage,
+          deletedAt: pages.deletedAt,
+        })
+        .from(pages)
+        .where(eq(pages.serialId, serialId)),
+      tx
+        .select({ id: chapters.id, idx: chapters.idx })
+        .from(chapters)
+        .innerJoin(volumes, eq(chapters.volumeId, volumes.id))
+        .where(eq(volumes.serialId, serialId)),
+      tx
+        .select({
+          pageId: pageRedirects.pageId,
+          targetPageId: pageRedirects.targetPageId,
+          chapterId: pageRedirects.chapterId,
+          chapterIdx: chapters.idx,
+        })
+        .from(pageRedirects)
+        .innerJoin(pages, eq(pageRedirects.pageId, pages.id))
+        .innerJoin(chapters, eq(pageRedirects.chapterId, chapters.id))
+        .where(eq(pages.serialId, serialId)),
+    ]);
+    const pageById = new Map(serialPages.map((p) => [p.id, p]));
+    const chapterIdxById = new Map(serialChapters.map((c) => [c.id, c.idx]));
+
+    if (pageById.get(pageId)?.isHomePage) {
+      return { error: "The home page cannot redirect to another page." };
+    }
+
+    const newRows = [];
+    for (const { chapterId, targetPageId } of upserts) {
+      const chapterIdx = chapterIdxById.get(chapterId);
+      if (chapterIdx === undefined) return { error: "Chapter not found." };
+      if (targetPageId !== null) {
+        if (targetPageId === pageId) {
+          return { error: "A page cannot redirect to itself." };
+        }
+        const target = pageById.get(targetPageId);
+        if (!target || target.deletedAt || target.isHomePage) {
+          return { error: "That page cannot be the target of a redirect." };
+        }
+      }
+      newRows.push({ pageId, targetPageId, chapterIdx });
+    }
+
+    const changedChapterIds = new Set([
+      ...removedChapterIds,
+      ...upserts.map((u) => u.chapterId),
+    ]);
+    const keptRows = existingRows.filter(
+      (r) => r.pageId !== pageId || !changedChapterIds.has(r.chapterId),
+    );
+    if (hasRedirectCycle([...keptRows, ...newRows])) {
+      return {
+        error: "This change would make pages redirect to each other in a loop.",
+      };
+    }
+
+    if (removedChapterIds.length > 0) {
+      await tx
+        .delete(pageRedirects)
+        .where(
+          and(
+            eq(pageRedirects.pageId, pageId),
+            inArray(pageRedirects.chapterId, removedChapterIds),
+          ),
+        );
+    }
+    for (const { chapterId, targetPageId } of upserts) {
+      await tx
+        .insert(pageRedirects)
+        .values({ pageId, chapterId, targetPageId })
+        .onConflictDoUpdate({
+          target: [pageRedirects.pageId, pageRedirects.chapterId],
+          set: { targetPageId },
+        });
+    }
+    return {};
+  });
 }
 
 /**
@@ -747,32 +872,43 @@ export async function getParentPagesAtChapter(
  * Returns all pages in the serial with their titles resolved at the given
  * chapter's cutoff, excluding the current page. Used to keep the "Add parent"
  * dropdown in sync with the "Writing as of Chapter" selector — the same
- * temporal title resolution applied to `getParentPagesAtChapter`.
+ * temporal title resolution applied to `getParentPagesAtChapter`. Pages that
+ * redirect at that chapter are left out.
  *
  * @example
  * const allPages = await getAllSerialPagesAtChapter('one-piece', 'luffy', 7);
- * // allPages: [{ id: 1, title: 'Nami' }, ...]
+ * // allPages: [{ id: 1, slug: 'nami', title: 'Nami', isHomePage: false }, ...]
  */
 export async function getAllSerialPagesAtChapter(
   serialSlug: string,
   pageSlug: string,
   chapterId: number,
-): Promise<{ id: number; title: string }[]> {
+): Promise<
+  { id: number; slug: string; title: string; isHomePage: boolean }[]
+> {
   const [{ serialId, pageId }, cutoffIdx] = await Promise.all([
     resolvePageIds(serialSlug, pageSlug),
     getChapterIdxById(chapterId),
   ]);
   if (cutoffIdx === null) throw new Error("Chapter not found");
 
-  const allPages = await fetchSerialPagesAtIdx(serialId, cutoffIdx);
+  const [allPages, redirects] = await Promise.all([
+    fetchSerialPagesAtIdx(serialId, cutoffIdx),
+    resolvePageRedirectsAtIdx(serialId, cutoffIdx),
+  ]);
   const titleMap = await resolvePageTitlesAtIdx(
     allPages.map((p) => p.id),
     cutoffIdx,
   );
 
   return allPages
-    .filter((p) => p.id !== pageId)
-    .map((p) => ({ id: p.id, title: titleMap.get(p.id) ?? p.name }));
+    .filter((p) => p.id !== pageId && !redirects.has(p.id))
+    .map((p) => ({
+      id: p.id,
+      slug: p.slug,
+      title: titleMap.get(p.id) ?? p.name,
+      isHomePage: p.isHomePage,
+    }));
 }
 
 /**
